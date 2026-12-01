@@ -1,70 +1,430 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Link2,
+  Printer,
+  RefreshCw,
+  Scale,
+} from 'lucide-react';
 import { comparePath, navigate, reportPath } from '../../navigation.mjs';
+import { profiles } from '../../scoring.mjs';
 import { connections, prettyDate, safetyStories } from './reportReading.mjs';
 import './neighborhoodGuide.css';
 
 export function DestinationList({ routes, limit }) {
   const stops = connections(routes);
   const visible = limit ? stops.slice(0, limit) : stops;
-  if (!visible.length) return <p>{routes.length ? 'Hat kayıtları var. Durak sırası için aşağıdaki güzergâh açıklamalarını incele.' : 'Bu mahalle için kaynakta doğrulanmış bir hat güzergâhı bulunamadı.'}</p>;
-  return <ul className="guide-stops">{visible.map(stop => <li key={stop.name}>
-    <span>{stop.name}</span><small>{stop.lines.join(' · ')}</small>
-  </li>)}</ul>;
+  if (!visible.length) {
+    return (
+      <p>
+        {routes.length
+          ? 'Hat kayıtları var; durak sırası için tüm güzergâhları aç.'
+          : 'Bu mahalle için doğrulanmış bir hat güzergâhı bulunamadı.'}
+      </p>
+    );
+  }
+  return (
+    <ul className="guide-stops">
+      {visible.map((stop) => (
+        <li key={stop.name}>
+          <span>{stop.name}</span>
+          <small>{stop.lines.join(' · ')}</small>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function TopicLink({ children, onClick }) {
-  return <button className="guide-link" type="button" onClick={onClick}>{children} <span aria-hidden="true">↗</span></button>;
+/** Smoothly rolls integer numbers on the OLED readout */
+function useAnimatedScore(target) {
+  const [display, setDisplay] = useState(target);
+  const prevRef = useRef(target);
+
+  useEffect(() => {
+    if (target == null || !Number.isFinite(target)) {
+      prevRef.current = target;
+      setDisplay(null);
+      return undefined;
+    }
+    const startVal = Number.isFinite(prevRef.current) ? prevRef.current : 0;
+    prevRef.current = target;
+    if (startVal === target) {
+      setDisplay(target);
+      return undefined;
+    }
+    const duration = 360;
+    const startTime = performance.now();
+    let frameId;
+    const tick = (now) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(Math.round(startVal + (target - startVal) * eased));
+      if (t < 1) frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [target]);
+
+  return display;
 }
 
-export default function NeighborhoodGuide({ report, date, openCategory, handleShareLink, copiedLink, onReloadReport, refreshing }) {
+const CHANNELS = [
+  { id: 'rent_cost', weightKey: 'rent', code: '01', short: 'KİR', label: 'Kira', title: 'Maliyet & Kira' },
+  { id: 'social_life', weightKey: 'social', code: '02', short: 'YAŞ', label: 'Yaşam', title: 'Sosyal Yaşam' },
+  { id: 'safety_news', weightKey: 'news', code: '03', short: 'GÜN', label: 'Gündem', title: 'Yerel Gündem' },
+  { id: 'transportation', weightKey: 'transport', code: '04', short: 'ULA', label: 'Ulaşım', title: 'Ulaşım' },
+  { id: 'earthquake_hazard', weightKey: 'hazard', code: '05', short: 'DEP', label: 'Deprem', title: 'Deprem Verisi' },
+];
+
+const MODE_DEFS = [
+  { key: 'general', code: 'M1', label: 'Genel', title: 'Genel Yaşam Puanı', verdictKey: null },
+  { key: 'student', code: 'M2', label: 'Öğrenci', title: 'Öğrenci Uyumu', verdictKey: 'student_verdict' },
+  { key: 'family', code: 'M3', label: 'Aile', title: 'Aile Uyumu', verdictKey: 'family_verdict' },
+  { key: 'professional', code: 'M4', label: 'Çalışan', title: 'Çalışan Uyumu', verdictKey: 'professional_verdict' },
+];
+
+export default function NeighborhoodGuide({
+  report,
+  date,
+  activeMode = 'general',
+  setActiveMode,
+  onBack,
+  openCategory,
+  handleShareLink,
+  copiedLink,
+  onReloadReport,
+  refreshing,
+}) {
+  const [focusedChannel, setFocusedChannel] = useState(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   const { assessment, evidence_report: evidence } = report;
   const briefing = assessment.briefing || {};
-  const news = evidence.categories.find(c => c.id === 'safety_news')?.items || [];
+  const narrative = report.ai_report || {};
+  const news = evidence.categories.find((c) => c.id === 'safety_news')?.items || [];
   const safety = safetyStories(news);
   const latest = safety[0];
   const routes = briefing.routes || [];
-  const score = key => assessment.categories.find(c => c.category === key)?.score;
-  const rent = (briefing.rent_types || []).filter(g => g.median != null).sort((a,b) => b.sample_count-a.sample_count)[0];
-  const venue = briefing.venues?.[0];
-  const hazard = briefing.hazard?.value != null;
-  const topics = [
-    ['rent_cost','🏠','Ev tutmak ne kadar?',rent ? rent.rooms + ' için ' + rent.sample_count + ' karşılaştırılabilir ilanın ortanca kirası ' + Number(rent.median).toLocaleString('tr-TR') + ' TL. Aidat ve faturaları ayrıca hesaba kat.' : briefing.daily_life?.rent_cost || 'Güncel bir kira aralığı çıkaracak kadar karşılaştırılabilir ilan bulunamadı.', 'İlanlar ve bütçem'],
-    ['social_life','☕','Yakında neler var?',venue ? venue.name + ' (' + venue.kind + ') çevrede kayda geçmiş. Haritadan evine göre konumunu ve diğer seçenekleri görebilirsin.' : 'Bu raporda konumu doğrulanmış bir mekân örneği bulunmuyor.', 'Mekânları incele'],
-    ['earthquake_hazard','🌍','Deprem bilgisi evim için ne anlatır?',hazard ? 'Bu çalışma, bölgede yerin ne kadar kuvvetli sarsılabileceğini tahmin ediyor. Aynı sokaktaki binalar farklı dayanabilir. Ev için binaya özel inceleme raporunu sor.' : 'Bu konum için karşılaştırılabilir bir sarsıntı ölçüsü bulunamadı. Evi değerlendirirken binaya özel inceleme raporunu sor.', 'Ölçüm ve kaynağı'],
+  const venues = briefing.venues || [];
+  const hazardVal = briefing.hazard?.value;
+  const score = (key) => assessment.categories.find((c) => c.category === key)?.score ?? null;
+
+  const rentGroups = (briefing.rent_types || [])
+    .filter((g) => g.median != null)
+    .sort((a, b) => b.sample_count - a.sample_count);
+  const primaryRent = rentGroups[0];
+
+  const modeScores = {
+    general: assessment.overall_score ?? null,
+    student: report.suitability?.students ?? null,
+    family: report.suitability?.families ?? null,
+    professional: report.suitability?.professionals ?? null,
+  };
+
+  const currentModeDef = MODE_DEFS.find((m) => m.key === activeMode) || MODE_DEFS[0];
+  const currentWeights = profiles[currentModeDef.key]?.weights || profiles.general.weights;
+  const focusedDef = CHANNELS.find((ch) => ch.id === focusedChannel) || null;
+
+  const targetReadout = focusedDef ? score(focusedDef.id) : modeScores[currentModeDef.key];
+  const animatedReadout = useAnimatedScore(targetReadout);
+
+  const generalBase = modeScores.general;
+  const modeDelta =
+    !focusedDef &&
+    currentModeDef.key !== 'general' &&
+    targetReadout != null &&
+    generalBase != null
+      ? targetReadout - generalBase
+      : null;
+
+  const activeVerdictText =
+    currentModeDef.key === 'general'
+      ? assessment.score_explanation ||
+        `${assessment.coverage}/5 başlıkta doğrulanmış kaynaklarla hesaplanan mahalle özeti.`
+      : narrative[currentModeDef.verdictKey] ||
+        assessment.score_explanation ||
+        'Bu profil için kaynaklı değerlendirme özeti.';
+
+  const ledgerFacts = {
+    rent_cost: primaryRent
+      ? `${primaryRent.rooms} ortanca ${Number(primaryRent.median).toLocaleString('tr-TR')} TL · ${primaryRent.sample_count} ilan`
+      : 'Karşılaştırılabilir ilan sınırlı',
+    social_life: venues.length
+      ? `${venues.length} doğrulanmış mekân ve günlük nokta`
+      : 'Konumu doğrulanmış mekân kaydı yok',
+    safety_news: latest
+      ? `${prettyDate(latest.date)} tarihli yerel olay kaydı`
+      : news.length
+        ? `${news.length} yerel başlık · asayiş olayı yok`
+        : 'Olumsuz asayiş haberi kayda geçmedi',
+    transportation: routes.length
+      ? `${routes.length} doğrulanmış hat bağlantısı`
+      : 'Resmî hat çizelgesi bulunamadı',
+    earthquake_hazard:
+      hazardVal != null
+        ? `Bölgesel grid ${hazardVal} g PGA tahmini`
+        : 'Yakın PGA grid kaydı bulunamadı',
+  };
+
+  const specSpecs = [
+    ['KİRA ORTANCA', primaryRent ? `${Number(primaryRent.median).toLocaleString('tr-TR')} TL (${primaryRent.rooms})` : 'Veri sınırlı'],
+    ['KAYITLI MEKÂN', venues.length ? `${venues.length} nokta` : 'Kayıt yok'],
+    ['TOPLU TAŞIMA', routes.length ? `${routes.length} hat` : 'Hat yok'],
+    ['SİSMİK PGA', hazardVal != null ? `${hazardVal} g` : 'Grid yok'],
   ];
-  return <div className="neighborhood-guide">
-    <header className="guide-hero">
-      <div><p className="guide-loc">📍 {report.district} / {report.city}</p>
-        <h1>{report.name}</h1><p className="guide-date">Mahalle rehberi · {date}</p>
-        <div className="guide-actions no-print">
-          <button onClick={() => navigate(comparePath(report.slug), { returnTo: reportPath(report.slug) })}>⚖️ Karşılaştır</button>
-          <button onClick={handleShareLink}>🔗 {copiedLink ? 'Kopyalandı' : 'Paylaş'}</button>
-          <button onClick={() => window.print()}>🖨️ Yazdır</button>
-          {onReloadReport && <button onClick={onReloadReport} disabled={refreshing}>↻ Yenile</button>}
-        </div></div>
-      <div className="guide-meter"><span>Genel yaşam puanı</span><strong>{assessment.overall_score ?? '—'}<small>/100</small></strong>
-        <p>{assessment.coverage}/5 başlıkta puan hesaplandı.</p></div>
-    </header>
-    <div className="guide-lead">
-      <article className="guide-panel guide-safety"><div className="guide-icon" aria-hidden="true">🛡️</div>
-        <h2>Mahallede güvenlik</h2>
-        <p className="guide-sub">{score('safety_news') != null ? 'Haberlerden hesaplanan gösterge: ' + score('safety_news') + '/100' : 'Güvenlik göstergesi için veri sınırlı'}</p>
-        {latest ? <blockquote><time>{prettyDate(latest.date)}</time><p>{latest.text}</p></blockquote> : <p>{news.length ? 'Tarihli yerel haberler var. İncelenen başlıklarda güvenlikle doğrudan ilişkili bir olay ayırt edilemedi.' : 'Son bir yıl için tarihli yerel güvenlik haberi doğrulanamadı.'}</p>}
-        <p>{score('safety_news') != null
-          ? 'Puan, son bir yıldaki haberlerde geçen olayların ağırlığına ve tarihine göre hesaplanıyor. Örneğin yakın tarihli bir yaralanma haberi puanı aşağı çekebilir.'
-          : 'Eldeki haberler kişisel güvenliğini değerlendirmeye yetmiyor.'} Haber sayısından bir sokağın suç oranı çıkarılamaz.</p>
-        <TopicLink onClick={() => openCategory('safety_news')}>Olayları ve kaynakları oku</TopicLink>
-      </article>
-      <article className="guide-panel guide-transit"><div className="guide-icon" aria-hidden="true">🚌</div>
-        <h2>Buradan nereye gidilir?</h2>
-        <p>{routes.length ? 'Mahalle ve yakın çevresinde kayda geçen güzergâhlar aşağıda. Solda gidilen yer, sağda oradan geçen hat var.' : 'Ulaşım araştırmasının sonucunu aşağıda görebilirsin.'}</p>
-        <DestinationList routes={routes} limit={5}/>
-        <TopicLink onClick={() => openCategory('transportation')}>Tüm güzergâhlar ve saatler</TopicLink>
-      </article>
+
+  return (
+    <div className="neighborhood-guide">
+      {/* TEENAGE ENGINEERING INSPIRED TECHNICAL SPEC BAR */}
+      <div className="te-specbar">
+        <div className="te-specbar-left">
+          {onBack && (
+            <a href="/" onClick={onBack} className="te-back no-print">
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>ARAMAYA DÖN</span>
+            </a>
+          )}
+          <span className="te-spec-tag">SAHA RAPORU // {report.city.toLocaleUpperCase('tr-TR')}</span>
+        </div>
+        <div className="te-specbar-right">
+          <span>İLÇE: {report.district.toLocaleUpperCase('tr-TR')}</span>
+          <span className="te-dot" aria-hidden="true" />
+          <span>KAYNAK: {date.toLocaleUpperCase('tr-TR')}</span>
+          <span className="te-dot is-live" aria-hidden="true" />
+          <span>KAPSAM: {assessment.coverage}/5</span>
+        </div>
+      </div>
+
+      {/* ARCHITECTURAL SPLIT HERO: TE FIELD SHEET LEFT + TE TX/OP FIELD ANALYZER RIGHT */}
+      <section className="te-hero">
+        <div className="te-hero-sheet">
+          <div>
+            <div className="te-index-row">
+              <span>BÖLGE KİMLİĞİ</span>
+              <span>NO. {String(report.slug || '').slice(0, 6).toUpperCase()}</span>
+            </div>
+
+            <h1 className="te-title">
+              {report.name}
+              <span>.</span>
+            </h1>
+
+            {/* Crisp 4-cell technical telemetry micro-table */}
+            <dl className="te-telemetry">
+              {specSpecs.map(([k, v]) => (
+                <div key={k} className="te-telemetry-cell">
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="te-verdict-block" key={currentModeDef.key}>
+            <div className="te-verdict-label">
+              <span className="te-pip" aria-hidden="true" />
+              <span>{currentModeDef.code} // {currentModeDef.title}</span>
+            </div>
+            <p>{activeVerdictText}</p>
+          </div>
+
+          <div className="te-actions no-print">
+            <button
+              type="button"
+              onClick={() => navigate(comparePath(report.slug), { returnTo: reportPath(report.slug) })}
+            >
+              <Scale size={13} aria-hidden="true" />
+              <span>Karşılaştır</span>
+            </button>
+            <button type="button" onClick={handleShareLink}>
+              <Link2 size={13} aria-hidden="true" />
+              <span>{copiedLink ? 'Kopyalandı' : 'Paylaş'}</span>
+            </button>
+            <button type="button" onClick={() => window.print()}>
+              <Printer size={13} aria-hidden="true" />
+              <span>Yazdır</span>
+            </button>
+            {onReloadReport && (
+              <button type="button" onClick={onReloadReport} disabled={refreshing}>
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>Yenile</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: TE FIELD ANALYZER DECK (OLED Spectrum Faders + 4 Mechanical Keycaps) */}
+        <section className="te-analyzer" aria-label="Mahalle profil ve spektrum analizörü">
+          <div className="te-analyzer-head">
+            <div className="te-analyzer-brand">
+              <span className="te-led-live" aria-hidden="true" />
+              <b>FIELD ANALYZER</b>
+              <small>M-04</small>
+            </div>
+            <span className="te-analyzer-serial">
+              {focusedDef
+                ? `KANAL ${focusedDef.code} // AĞIRLIK %${currentWeights[focusedDef.weightKey]}`
+                : `MOD ${currentModeDef.code} // ${currentModeDef.label.toLocaleUpperCase('tr-TR')}`}
+            </span>
+          </div>
+
+          {/* Pitch-Black TE OLED Display with Live Numeric Readout + 5 Motorized Spectrum Faders */}
+          <div className="te-oled" aria-live="polite">
+            <div className="te-oled-readout-pane">
+              <div>
+                <span className="te-oled-tag">
+                  {focusedDef ? `KANAL ${focusedDef.code} · ÖLÇÜM` : `${currentModeDef.code} · AKTİF SKOR`}
+                </span>
+                <strong className="te-oled-name">
+                  {focusedDef ? focusedDef.title : currentModeDef.title}
+                </strong>
+              </div>
+
+              <div className="te-oled-digits-row">
+                <div
+                  className="te-oled-digits"
+                  data-testid={focusedDef ? undefined : 'overall-score'}
+                >
+                  {animatedReadout ?? '—'}
+                  <small>/100</small>
+                </div>
+
+                {modeDelta !== null && modeDelta !== 0 && (
+                  <span className={`te-oled-delta ${modeDelta > 0 ? 'is-pos' : 'is-neg'}`}>
+                    {modeDelta > 0 ? `+${modeDelta}` : modeDelta} GENEL
+                  </span>
+                )}
+              </div>
+
+              <div className="te-oled-foot">
+                <span>
+                  {focusedDef
+                    ? `${currentModeDef.label} profilinde ağırlık: %${currentWeights[focusedDef.weightKey]}`
+                    : `Yaşam %${currentWeights.social} · Kira %${currentWeights.rent} · Ulaşım %${currentWeights.transport}`}
+                </span>
+                {focusedDef && (
+                  <button
+                    type="button"
+                    className="te-oled-inspect no-print"
+                    onClick={() => openCategory(focusedDef.id)}
+                  >
+                    Kanıtları aç <ArrowUpRight size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 5 Vertical Motorized Fader / Spectrum Columns inside OLED */}
+            <div className="te-spectrum" role="group" aria-label="Kategori spektrum sütunları">
+              {CHANNELS.map((ch, idx) => {
+                const cScore = score(ch.id);
+                const weightPct = currentWeights[ch.weightKey] || 0;
+                const isSelected = focusedChannel === ch.id;
+                const barHeight = mounted && cScore != null ? `${Math.max(6, cScore)}%` : '0%';
+                // Weight marker position shows how heavily the active profile weighs this channel
+                const weightMarkerBottom = mounted ? `${Math.min(94, Math.max(8, weightPct * 2.1))}%` : '8%';
+
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`te-fader-col ${isSelected ? 'is-selected' : ''}`}
+                    aria-pressed={isSelected}
+                    title={`${ch.title}: ${cScore ?? 'Veri yok'}/100 (${currentModeDef.label} ağırlığı %${weightPct})`}
+                    onClick={() => setFocusedChannel((cur) => (cur === ch.id ? null : ch.id))}
+                    onDoubleClick={() => openCategory(ch.id)}
+                  >
+                    <span className="te-fader-val">{cScore ?? '—'}</span>
+                    <div className="te-fader-track">
+                      <span
+                        className="te-fader-bar"
+                        style={{
+                          height: barHeight,
+                          transitionDelay: `${idx * 45}ms`,
+                        }}
+                      />
+                      <span
+                        className="te-fader-weight-cap"
+                        style={{ bottom: weightMarkerBottom }}
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <span className="te-fader-lbl">{ch.short}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4 Sculpted TE Mechanical Keyswitches — All 4 Profile Scores Visible Simultaneously */}
+          <div className="te-keybank" role="group" aria-label="Yaşam profili tuş takımı">
+            {MODE_DEFS.map((m) => {
+              const mScore = modeScores[m.key];
+              const isActive = activeMode === m.key;
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  className="te-keycap"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setFocusedChannel(null);
+                    setActiveMode?.(m.key);
+                  }}
+                >
+                  <div className="te-keycap-top">
+                    <span className="te-key-led" aria-hidden="true" />
+                    <span className="te-key-code">{m.code}</span>
+                  </div>
+                  <strong className="te-key-score">{mScore ?? '—'}</strong>
+                  <div className="te-keycap-foot">
+                    <span className="te-key-label">{m.label}</span>
+                    <span className="te-key-mini-bar" aria-hidden="true">
+                      <span style={{ width: mScore != null ? `${Math.max(8, mScore)}%` : '0%' }} />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </section>
+
+      {/* 2. ZERO-RADIUS 5-COLUMN SWISS HAIRLINE STRIP (kept intact!) */}
+      <section className="report-ledger" aria-label="Beş boyut özet şeridi">
+        {CHANNELS.map((ch) => {
+          const cScore = score(ch.id);
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              className="report-ledger-cell"
+              onClick={() => openCategory(ch.id)}
+            >
+              <div className="report-ledger-top">
+                <small>{ch.code} / {ch.label}</small>
+                <ArrowUpRight size={17} className="report-ledger-arrow" aria-hidden="true" />
+              </div>
+
+              <div className="report-ledger-score">
+                {cScore ?? '—'}
+                {cScore != null && <span>/100</span>}
+              </div>
+
+              <div>
+                <strong className="report-ledger-title">{ch.title}</strong>
+                <span className="report-ledger-fact">{ledgerFacts[ch.id]}</span>
+              </div>
+            </button>
+          );
+        })}
+      </section>
     </div>
-    <div className="guide-more">{topics.map(([key,emoji,title,description,action]) => <article key={key} className="guide-panel">
-      <div className="guide-icon" aria-hidden="true">{emoji}</div><h2>{title}</h2><p>{description}</p>
-      <TopicLink onClick={() => openCategory(key)}>{action}</TopicLink>
-    </article>)}</div>
-  </div>;
+  );
 }

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { budgetScore, normalizeScoreValue } from '../scoring.mjs';
 import ReportChat from './ReportChat';
 import NeighborhoodGuide from './report/NeighborhoodGuide';
@@ -8,7 +9,7 @@ import ReportMethod from './report/ReportMethod';
 import CategoryEvidence from './report/CategoryEvidence';
 import { CATEGORIES, currency } from './report/reportDetails';
 
-export default function AssessedReport({ report, onReloadReport, refreshing }) {
+export default function AssessedReport({ report, onBack, onReloadReport, refreshing }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [chartMode, setChartMode] = useState('bars');
   const [room, setRoom] = useState('1+1');
@@ -16,7 +17,11 @@ export default function AssessedReport({ report, onReloadReport, refreshing }) {
   const [venueKind, setVenueKind] = useState('Tümü');
   const [selectedVenue, setSelectedVenue] = useState(null);
   const [showAllFindings, setShowAllFindings] = useState(false);
-  const [profile, setProfile] = useState('students');
+  const initialMode = (() => {
+    const fromSearch = window.history.state?.search?.profileFilter;
+    return ['general', 'student', 'family', 'professional'].includes(fromSearch) ? fromSearch : 'general';
+  })();
+  const [activeMode, setActiveMode] = useState(initialMode);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const assessment = report.assessment;
@@ -119,43 +124,40 @@ export default function AssessedReport({ report, onReloadReport, refreshing }) {
     : null;
 
   return (
-    <div className="space-y-6" data-testid="report-dashboard">
-      {/* TOP REPORT HEADER & ACTION BAR */}
+    <div className="station-report" data-testid="report-dashboard">
       {report.evidence_report?.refresh_status === 'previous_report' ? (
-        <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <p role="status" className="border-b border-[#c9b487] bg-[#f6eedb] px-6 py-3 text-sm text-[#4f3610]">
           Güncelleme tamamlanamadı. {date} tarihli kayıtlı raporu görüyorsun. Puanlar ve kaynaklar o tarihe ait.
         </p>
       ) : report.evidence_report?.assessment_mode === 'source_summary' && (
-        <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <p role="status" className="border-b border-[#c9b487] bg-[#f6eedb] px-6 py-3 text-sm text-[#4f3610]">
           Araştırmanın bazı adımları geçici olarak tamamlanamadı. Burada kaynaklardan hesaplanan puanlar ve eldeki bulgular gösteriliyor. Beş dakika sonra tam raporu yeniden açabilirsin.
         </p>
       )}
-      <NeighborhoodGuide report={report} date={date} openCategory={openCategory}
-        handleShareLink={handleShareLink} copiedLink={copiedLink} onReloadReport={onReloadReport} refreshing={refreshing} />
-      <details className="guide-fold"><summary>🧭 Mahalle yorumu ve yaşam profilleri</summary><div>
+
+      <NeighborhoodGuide
+        report={report}
+        date={date}
+        activeMode={activeMode}
+        setActiveMode={setActiveMode}
+        onBack={onBack}
+        openCategory={openCategory}
+        handleShareLink={handleShareLink}
+        copiedLink={copiedLink}
+        onReloadReport={onReloadReport}
+        refreshing={refreshing}
+      />
+
       <ReportNarrative
         report={report}
         paragraphs={paragraphs}
         narrative={narrative}
-        profileOptions={profileOptions}
-        profile={profile}
-        setProfile={setProfile}
-      />
-
-      </div></details>
-      <details className="guide-fold"><summary>📊 Puanların ayrıntısı</summary><div>
-      <ScoreOverview
-        report={report}
-        assessment={assessment}
-        chartMode={chartMode}
-        setChartMode={setChartMode}
+        routes={briefing.routes || []}
         openCategory={openCategory}
       />
 
-      </div></details>
-
-      {/* PRINT-ONLY EXECUTIVE APPENDIX (for clean PDF exports without interactive drawer) */}
-      <section className="print-only rounded-xl border border-slate-300 p-4">
+      {/* PRINT-ONLY EXECUTIVE APPENDIX */}
+      <section className="print-only border-t border-slate-300 p-4">
         <h3 className="text-sm font-semibold text-slate-900">Özet Ölçüm ve Kayıt Notları</h3>
         <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-700">
           <div>
@@ -178,23 +180,46 @@ export default function AssessedReport({ report, onReloadReport, refreshing }) {
         </div>
       </section>
 
-      {/* BENTO ROW 4: TRANSPARENCY, METHODOLOGY & SOURCES */}
-      <ReportMethod
-        assessment={assessment}
-        date={date}
-        openCategory={openCategory}
-        rationale={rationale}
-        report={report}
-        evidence={evidence}
-      />
+      <section className="report-accordions" aria-label="Teknik grafikler ve yöntem">
+        <div className="report-accordions-head">
+          <small>Yöntem & grafikler</small>
+          <h2>Teknik döküm.</h2>
+        </div>
 
-      <p className="text-center text-xs text-slate-500">
-        Puanlar kaynaklı proje göstergeleridir. Ev seçerken kaynağın tarihini ve evin kendi koşullarını birlikte değerlendir.
+        <div className="report-accordion-list">
+          <details className="report-fold">
+            <summary>
+              <span>Kategori grafikleri ve güven kapsamı (Çubuklar / Radar)</span>
+              <Plus size={16} aria-hidden="true" />
+            </summary>
+            <div className="report-fold-body">
+              <ScoreOverview
+                report={report}
+                assessment={assessment}
+                chartMode={chartMode}
+                setChartMode={setChartMode}
+                openCategory={openCategory}
+              />
+            </div>
+          </details>
+
+          <ReportMethod
+            assessment={assessment}
+            date={date}
+            openCategory={openCategory}
+            rationale={rationale}
+            report={report}
+            evidence={evidence}
+          />
+        </div>
+      </section>
+
+      <p className="report-footnote">
+        Puanlar kaynaklı proje göstergeleridir. Ev seçerken kaynağın tarihini ve binanın kendi koşullarını birlikte değerlendir.
       </p>
 
       <ReportChat key={report.slug} slug={report.slug} name={report.name} />
 
-      {/* RIGHT SLIDE-OVER CATEGORY DRAWER */}
       <CategoryEvidence
         selectedCategoryDef={selectedCategoryDef}
         report={report}

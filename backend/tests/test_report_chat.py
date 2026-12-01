@@ -78,29 +78,43 @@ def test_offline_reply_speaks_like_local_without_references_or_technical_jargon(
         assert isinstance(reply["suggestions"], list) and len(reply["suggestions"]) >= 1
 
 
-def test_conversational_reply_falls_back_from_groq_to_gemini_and_strips_citations(monkeypatch):
+def test_conversational_reply_uses_gemini_first_falls_back_to_groq_and_strips_citations(monkeypatch):
     record, assessment = _kotekli_record_and_assessment()
-    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-groq")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-groq")
 
-    async def fail_groq(_messages):
-        raise RuntimeError("Groq unavailable")
+    def fail_gemini(_sys, _mem, _hist, _q):
+        raise RuntimeError("Gemini unavailable")
 
-    def fake_gemini(_sys, _mem, _hist, _q):
+    async def fake_groq(_messages):
         return {
             "answer": "Rapora göre, valla bizim Kötekli akşamları baya hareketlidir [K1]. Kahve içecek çok yer bulursun.",
-            "suggestions": ["Kiralar ne alemde?", "Gece otobüs var mı?"],
+            "suggestions": ["Kiralar ne alemde?", "Route 48’de bir şeyler denemek ister misin?", "Gece otobüs var mı?"],
         }
 
-    monkeypatch.setattr(report_chat, "_groq_reply", fail_groq)
-    monkeypatch.setattr(report_chat, "_gemini_reply_sync", fake_gemini)
+    monkeypatch.setattr(report_chat, "_gemini_reply_sync", fail_gemini)
+    monkeypatch.setattr(report_chat, "_groq_reply", fake_groq)
 
     reply = asyncio.run(conversational_reply(record, assessment, "Akşamları ortam nasıl?", []))
     assert reply["sources"] == []
     assert "[K1]" not in reply["answer"]
     assert not reply["answer"].lower().startswith("rapora göre")
     assert "Kötekli" in reply["answer"]
-    assert reply["suggestions"] == ["Kiralar ne alemde?", "Gece otobüs var mı?"]
+    assert all("ister misin" not in s.lower() for s in reply["suggestions"])
+    assert "Kiralar ne alemde?" in reply["suggestions"]
+
+
+def test_venue_classification_separates_pubs_and_home_food_from_cafes():
+    record, assessment = _kotekli_record_and_assessment()
+    memory = build_local_memory(record, assessment, "Akşam nereye gidilir?", [])
+    assert "Anne Eli Cafe" in memory
+    assert "Route 48" in memory
+    bucket_anne, _ = report_chat._classify_venue_kind({"name": "Anne Eli Cafe", "type": "cafe"})
+    bucket_route, _ = report_chat._classify_venue_kind({"name": "Route 48", "type": "bar"})
+    bucket_mavi, _ = report_chat._classify_venue_kind({"name": "Mavi Çatı Cafe", "type": "cafe"})
+    assert bucket_anne == "food"
+    assert bucket_route == "bar_pub"
+    assert bucket_mavi == "cafe"
 
 
 def test_places_chat_endpoint_returns_404_when_report_missing(client):

@@ -27,13 +27,34 @@ class Settings:
     )
 
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_API_KEYS: str = os.getenv("GEMINI_API_KEYS", "")
     # Select a supported model during the planned LLM integration work (#9).
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "")
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
     GROQ_CHAT_MODEL: str = os.getenv("GROQ_CHAT_MODEL", "").strip() or "openai/gpt-oss-120b"
+    NVIDIA_API_KEY: str = os.getenv("NVIDIA_API_KEY", "").strip()
+    NVIDIA_CHAT_MODEL: str = os.getenv("NVIDIA_CHAT_MODEL", "").strip() or "mistralai/mistral-large-4-1t-a52b"
     TAVILY_API_KEY: str = os.getenv("TAVILY_API_KEY", "")
     GEMINI_REPORT_MODEL: str = os.getenv("GEMINI_REPORT_MODEL", "gemini-3.5-flash-lite")
     GEMINI_CHAT_MODEL: str = os.getenv("GEMINI_CHAT_MODEL", "").strip() or os.getenv("GEMINI_REPORT_MODEL", "gemini-3.5-flash-lite")
+
+    @property
+    def gemini_keys(self) -> List[str]:
+        import json
+        pool: List[str] = []
+        raw = (self.GEMINI_API_KEYS or "").strip()
+        if raw.startswith("["):
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    pool.extend(str(k).strip() for k in parsed if str(k).strip())
+            except ValueError:
+                pass
+        elif raw:
+            pool.extend(k.strip() for k in raw.split(",") if k.strip())
+        if self.GEMINI_API_KEY and self.GEMINI_API_KEY.strip():
+            pool.insert(0, self.GEMINI_API_KEY.strip())
+        return list(dict.fromkeys(pool))
     # Server-side operator secret; never put this in a VITE_* variable.
     AI_REFRESH_TOKEN: str = os.getenv("AI_REFRESH_TOKEN", "")
 

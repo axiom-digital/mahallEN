@@ -53,7 +53,7 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
     history = [turn.model_dump() for turn in body.history]
     state = request.app.state
     use_provider = False
-    if settings.GROQ_API_KEY or settings.GEMINI_API_KEY:
+    if settings.gemini_keys or settings.NVIDIA_API_KEY or settings.GROQ_API_KEY:
         with state.report_chat_lock:
             now = monotonic()
             requests = state.report_chat_requests

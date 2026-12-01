@@ -1,7 +1,9 @@
 import asyncio
+import itertools
 import json
 import logging
 import re
+import time
 import unicodedata
 from statistics import median
 from urllib.parse import urlsplit
@@ -12,6 +14,11 @@ from app.core.config import settings
 
 
 logger = logging.getLogger(__name__)
+
+_GEMINI_KEY_COUNTER = itertools.count()
+_FIRST_TURN_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_CACHE_TTL_SECONDS = 1800
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 
 PILOT_SLUGS = {"kotekli", "emirbeyazit", "muslihittin", "orhaniye", "akyaka"}
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -563,9 +570,32 @@ async def _groq_reply(messages: list[dict]) -> dict:
     return json.loads(content)
 
 
+async def _nvidia_reply(messages: list[dict]) -> dict:
+    payload = {
+        "model": settings.NVIDIA_CHAT_MODEL,
+        "messages": messages,
+        "temperature": 0.55,
+        "max_tokens": 750,
+        "response_format": {"type": "json_object"},
+    }
+    async with httpx.AsyncClient(timeout=httpx.Timeout(14, connect=4)) as client:
+        response = await client.post(
+            NVIDIA_URL,
+            json=payload,
+            headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
+        )
+        response.raise_for_status()
+    content = response.json()["choices"][0]["message"]["content"]
+    return json.loads(content)
+
+
 def _gemini_reply_sync(system_prompt: str, memory_note: str, history: list[dict], question: str) -> dict:
     from google import genai
     from google.genai import types
+
+    keys = settings.gemini_keys
+    if not keys:
+        raise ValueError("No Gemini keys configured")
 
     schema = {
         "type": "OBJECT",
@@ -590,22 +620,38 @@ def _gemini_reply_sync(system_prompt: str, memory_note: str, history: list[dict]
         contents.append(types.Content(role="model", parts=[types.Part.from_text(text=json.dumps({"answer": turn["answer"], "suggestions": []}, ensure_ascii=False))]))
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
 
-    with genai.Client(api_key=settings.GEMINI_API_KEY, http_options=types.HttpOptions(timeout=15000)) as client:
-        res = client.models.generate_content(
-            model=getattr(settings, "GEMINI_CHAT_MODEL", "") or settings.GEMINI_REPORT_MODEL or "gemini-3.5-flash-lite",
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.55,
-                max_output_tokens=800,
-                response_mime_type="application/json",
-                response_schema=schema,
-            ),
-        )
-    return json.loads(res.text)
+    start_idx = next(_GEMINI_KEY_COUNTER) % len(keys)
+    ordered_keys = keys[start_idx:] + keys[:start_idx]
+    last_err = None
+    for api_key in ordered_keys:
+        try:
+            with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=15000)) as client:
+                res = client.models.generate_content(
+                    model=getattr(settings, "GEMINI_CHAT_MODEL", "") or settings.GEMINI_REPORT_MODEL or "gemini-3.5-flash-lite",
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        temperature=0.55,
+                        max_output_tokens=800,
+                        response_mime_type="application/json",
+                        response_schema=schema,
+                    ),
+                )
+            return json.loads(res.text)
+        except Exception as exc:
+            last_err = exc
+            logger.warning("Gemini chat key rotated after %s", type(exc).__name__)
+    raise last_err
 
 
 async def conversational_reply(record: dict, assessment: dict, question: str, history: list[dict]) -> dict:
+    cache_key = None
+    if not history:
+        cache_key = (str(record.get("id") or record.get("name") or ""), normalized_text(question).strip())
+        cached = _FIRST_TURN_CACHE.get(cache_key)
+        if cached and (time.monotonic() - cached[0]) < _CACHE_TTL_SECONDS:
+            return cached[1]
+
     name = short_place_name(record.get("name", ""))
     district = record.get("district", "")
     city = record.get("city", "")
@@ -627,14 +673,23 @@ async def conversational_reply(record: dict, assessment: dict, question: str, hi
 
     reply = None
     last_exc = None
-    if settings.GEMINI_API_KEY:
+    if settings.gemini_keys:
         try:
             reply = await asyncio.to_thread(_gemini_reply_sync, system_prompt, memory_note, history, question)
         except Exception as exc:
             last_exc = exc
+            if not (settings.NVIDIA_API_KEY or settings.GROQ_API_KEY):
+                raise
+            logger.warning("Gemini chat pool failed (%s), falling back to backup provider", type(exc).__name__)
+
+    if reply is None and settings.NVIDIA_API_KEY:
+        try:
+            reply = await _nvidia_reply(messages)
+        except Exception as exc:
+            last_exc = exc
             if not settings.GROQ_API_KEY:
                 raise
-            logger.warning("Gemini chat failed (%s), falling back to Groq", type(exc).__name__)
+            logger.warning("NVIDIA chat failed (%s), falling back to Groq", type(exc).__name__)
 
     if reply is None and settings.GROQ_API_KEY:
         reply = await _groq_reply(messages)
@@ -649,7 +704,12 @@ async def conversational_reply(record: dict, assessment: dict, question: str, hi
     if not answer or len(answer) > 3000:
         raise ValueError("Invalid chat reply")
     suggestions = sanitize_suggestions(reply.get("suggestions"), fallback_suggestions)
-    return {"answer": answer, "sources": [], "suggestions": suggestions}
+    result = {"answer": answer, "sources": [], "suggestions": suggestions}
+    if cache_key:
+        if len(_FIRST_TURN_CACHE) > 256:
+            _FIRST_TURN_CACHE.clear()
+        _FIRST_TURN_CACHE[cache_key] = (time.monotonic(), result)
+    return result
 
 
 def _offline_rent_talk(record: dict, briefing: dict, calc: dict, question: str, previous: str) -> str | None:

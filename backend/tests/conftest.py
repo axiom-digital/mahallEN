@@ -9,8 +9,10 @@ from app.main import create_app
 def client(monkeypatch):
     """Every test owns its in-memory database and cannot call the live provider."""
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEYS", "")
     monkeypatch.setattr(settings, "GEMINI_MODEL", "")
     monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(settings, "NVIDIA_API_KEY", "")
     monkeypatch.setattr(settings, "TAVILY_API_KEY", "")
     monkeypatch.setattr(settings, "AI_REFRESH_TOKEN", "")
     monkeypatch.setattr(settings, "DEBUG", False)

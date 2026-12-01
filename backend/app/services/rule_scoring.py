@@ -15,7 +15,7 @@ GROUPS = [set(v.split()) for v in [
     "restaurant fast_food",
     "bar pub nightclub live_music",
     "cafe",
-    "supermarket convenience marketplace bakery",
+    "supermarket convenience marketplace bakery pharmacy school clinic doctors",
     "park playground camp_site sports_centre fitness_centre",
     "community_centre arts_centre cinema theatre library",
 ]]
@@ -25,6 +25,7 @@ OFFICIAL_HOSTS = {
     "sehirhatlari.istanbul", "ulasim.istanbul", "burulas.com.tr", "bursa.bel.tr",
     "estram.com.tr", "eskisehir.bel.tr", "ulasim.mersin.bel.tr",
 }
+REFERENCE_RENT_TL = 22000
 ROOM_FACTORS = {"1+1": 1.0, "1+0": 1.15, "2+0": 0.90, "2+1": 0.78, "3+1": 0.65, "4+1": 0.55}
 VENUE_PATTERNS = [
     ("library", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,4}\s+[Kk]ütüphane\w*)"),
@@ -34,6 +35,9 @@ VENUE_PATTERNS = [
     ("park", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,4}\s+Parkı)"),
     ("cafe", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,3}\s+(?:Kafe|Cafe))\b"),
     ("restaurant", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,3}\s+(?:Restoran|Lokanta\w*))\b"),
+    ("pharmacy", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,3}\s+Eczane\w*)\b"),
+    ("school", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,4}\s+(?:İlkokulu|Ortaokulu|Lisesi|Koleji))\b"),
+    ("clinic", r"([A-ZÇĞİÖŞÜ][\w’'-]+(?:\s+[A-ZÇĞİÖŞÜ\d][\w’'-]+){0,4}\s+(?:Aile\s+Sağlığı\s+Merkezi|Sağlık\s+Ocağı))\b"),
 ]
 
 
@@ -82,9 +86,14 @@ def record_for(evidence):
     """Prefer the detailed package; never infer monthly rent from an unspecified TL price."""
     known = matched_record(evidence["place"])
     if known:
-        return known
+        return {**known, "news_checked": True, "geography_checked": True}
     if evidence.get("research_record"):
-        return evidence["research_record"]
+        rec = evidence["research_record"]
+        if evidence.get("origin") == "grounded_research_candidate":
+            has_geo = bool(evidence.get("place", {}).get("location") or rec.get("geography_checked"))
+            web_extracted = (evidence.get("research_metrics") or {}).get("extracted_count", 0) > 0 or evidence.get("assessment_mode") != "source_summary"
+            return {**rec, "news_checked": True, "geography_checked": has_geo, "social_checked": has_geo or web_extracted}
+        return rec
     record = {**evidence["place"], "asOf": evidence["reference_date"],
               "rents": [], "rent_benchmarks": [], "routes": [], "venues": [], "news": [], "transportAlerts": [], "hazard": {}}
     for category in evidence["categories"]:
@@ -133,12 +142,25 @@ def record_for(evidence):
 
 
 def affordability(ratio):
-    anchors = [(0, 100), (.2, 100), (.3, 80), (.5, 50), (.75, 25), (1, 0)]
-    if ratio >= 1:
+    """Smooth curve centered at REFERENCE_RENT_TL (ratio=1.0 -> 50/100); never cliffs to 0 at minimum wage."""
+    anchors = [
+        (0.0, 100),
+        (0.35, 95),
+        (0.65, 75),
+        (1.00, 50),
+        (1.40, 33),
+        (2.00, 18),
+        (3.00, 6),
+        (4.00, 0),
+    ]
+    if ratio <= 0:
+        return 100
+    if ratio >= 4.0:
         return 0
     for (x0, y0), (x1, y1) in zip(anchors, anchors[1:]):
         if ratio <= x1:
-            return rounded(y0 + (y1-y0) * (ratio-x0) / (x1-x0))
+            return rounded(y0 + (y1 - y0) * (ratio - x0) / (x1 - x0))
+    return 0
 
 
 def _confidence(sample_count, medium_min, high_min):
@@ -151,21 +173,44 @@ def _confidence(sample_count, medium_min, high_min):
     return {"level": "low", "sample_count": sample_count, "label": "Sınırlı örneklem"}
 
 
+def _is_sale_record(row):
+    if row.get("lease") == "sale":
+        return True
+    desc = (row.get("description") or "").lower()
+    urls = " ".join((s.get("url") or "").lower() for s in row.get("sources", []))
+    return bool(
+        "satilik" in urls
+        or "satılık" in urls
+        or re.search(r"satılık|metrekare|\bm2\b|m²", desc)
+    )
+
+
 def calculate(record, as_of=None):
+    from app.services.place_service import neighborhood_population, normalize
+
     today = as_of or record.get("asOf", date.today().isoformat())
+    geography_checked = bool(record.get("geography_checked"))
+    news_checked = bool(record.get("news_checked"))
+    population = neighborhood_population(record) if not record.get("_matched_pilot") else None
+    is_matched_pilot = bool(record.get("city") and matched_record(record) is not None)
+    if is_matched_pilot:
+        population = neighborhood_population(record)
+
     rents_strict = [r for r in record.get("rents", []) if r.get("rooms") == "1+1" and r.get("eligible")
-        and r.get("date") and 0 <= age(r["date"], today) <= 90 and r.get("amount", 0) > 0
-        and r.get("lease") != "seasonal" and not r.get("locationConflict") and r.get("sources")]
+        and r.get("date") and 0 <= age(r["date"], today) <= 90 and 0 < r.get("amount", 0) < 200000
+        and r.get("lease") != "seasonal" and not _is_sale_record(r) and not r.get("locationConflict") and r.get("sources")]
     valid_listings = [
         r for r in record.get("rents", [])
-        if r.get("amount", 0) > 0 and r.get("sources")
-        and r.get("lease") != "seasonal" and not r.get("locationConflict")
+        if 0 < r.get("amount", 0) < 200000 and r.get("sources")
+        and r.get("lease") not in {"seasonal", "sale"} and not _is_sale_record(r)
+        and not r.get("locationConflict")
         and r.get("rooms") in ROOM_FACTORS
         and (r.get("date") is None or 0 <= age(r["date"], today) <= 90)
     ]
     benchmarks = [
         b for b in record.get("rent_benchmarks", [])
-        if b.get("amount", 0) > 0 and b.get("sources")
+        if 0 < b.get("amount", 0) < 200000 and b.get("sources")
+        and not _is_sale_record(b)
         and (b.get("date") is None or 0 <= age(b["date"], today) <= 180)
     ]
     if len(rents_strict) >= 3:
@@ -195,11 +240,24 @@ def calculate(record, as_of=None):
             used_benchmarks = 0
             rent_mode = "none"
     income = json.loads((ROOT / "income_2026.json").read_text(encoding="utf-8"))["netMinimumWage"]
-    rent = affordability(monthly / income["amount"]) if monthly is not None and income["validFrom"] <= today <= income["validTo"] else None
+    base_rent = affordability(monthly / REFERENCE_RENT_TL) if monthly is not None and income["validFrom"] <= today <= income["validTo"] else None
 
-    routes = [r for r in record.get("routes", []) if (r.get("officialHeadingVerified") or r.get("mapRouteVerified")) and r.get("sources")
-              and not re.search("kontrol edilmeli|bilinmiyor", r.get("localEvidence", ""), re.I)]
-    route_text = " ".join(r.get("route", "") + " " + r.get("localEvidence", "") for r in routes)
+    routes = [r for r in record.get("routes", []) if (r.get("officialHeadingVerified") or r.get("mapRouteVerified")
+              or any((urlparse(s.get("url", "")).hostname or "").lower().endswith((".bel.tr", ".gov.tr")) for s in r.get("sources", [])))
+              and r.get("sources") and not re.search("kontrol edilmeli|bilinmiyor", r.get("localEvidence", ""), re.I)]
+    local_routes = [r for r in record.get("localRoutes", []) if r.get("sources")]
+    route_text = " ".join(r.get("route", "") + " " + r.get("localEvidence", "") for r in routes + local_routes)
+    has_campus = bool(re.search(r"kampüs|üniversite|kyk|yurt", route_text, re.I))
+    has_center_or_hub = bool(re.search(
+        r"otogar|avm|şehir içi|şehiriçi|merkez|kadıköy|beşevler|karşıyaka|bostanlı|kızılay|gar\b|iskele",
+        route_text,
+        re.I,
+    ))
+    has_rail = bool(re.search(
+        r"metro|tramvay|vapur|feribot|iskele|marmaray|banliyö|hafif raylı|ankaray|bursaray|estram|izban|\bt[1-5]\b|\bm[1-9]\b",
+        route_text,
+        re.I,
+    ))
     connections = sum(bool(re.search(pattern, route_text, re.I)) for pattern in [
         "otogar", "kampüs|üniversite|kyk|yurt", "hastane|tıp",
         "avm|şehir içi|şehiriçi|merkez|kadıköy|beşevler|karşıyaka|bostanlı|kızılay"])
@@ -225,18 +283,24 @@ def calculate(record, as_of=None):
         transport = min(rounded(connections*7.5 + service + frequency + night + weekend - penalty), cap)
         transport_mode = "timetable"
     elif routes:
-        rail_bonus = 20 if re.search(
-            r"metro|tramvay|vapur|feribot|iskele|marmaray|banliyö|hafif raylı|ankaray|bursaray|estram|izban|\bt[1-5]\b|\bm[1-9]\b",
-            route_text,
-            re.I,
-        ) else 0
+        rail_bonus = 20 if has_rail else 0
         transport = min(rounded(25 + min(22, len(routes)*4) + min(15, connections*7.5) + rail_bonus - penalty), 78)
         transport_mode = "route_indicator"
+    elif local_routes:
+        rail_bonus = 12 if has_rail else 0
+        transport = min(rounded(26 + min(16, len(local_routes)*5) + min(12, connections*6) + rail_bonus - penalty), 55)
+        transport_mode = "local_transit"
+    elif geography_checked:
+        transport = max(10, 18 - penalty // 2)
+        transport_mode = "sparse"
     else:
         transport = None
         transport_mode = "none"
 
     venues = list({v.get("id", v.get("name")): v for v in record.get("venues", []) if v.get("scope") != "nearby" and v.get("sources")}.values())
+    grp = {"yeme_icme": 0, "gece": 0, "kafe": 0, "gunluk": 0, "park_spor": 0, "kultur_sanat": 0}
+    essential_set = {"supermarket", "convenience", "marketplace", "bakery", "pharmacy", "school", "clinic", "doctors"}
+    essential_types_count = len({v["type"] for v in venues if v.get("type") in essential_set})
     if venues:
         types = {v["type"] for v in venues}
         named_groups = (
@@ -249,7 +313,7 @@ def calculate(record, as_of=None):
         )
         grp = {gname: sum(1 for v in venues if v.get("type") in gset) for gname, gset in named_groups}
         def _depth(n):
-            return 8.0 if n >= 7 else 6.5 if n >= 4 else 4.5 if n >= 2 else 2.5 if n == 1 else 0.0
+            return 11.0 if n >= 10 else 9.0 if n >= 7 else 7.0 if n >= 4 else 4.5 if n >= 2 else 2.5 if n == 1 else 0.0
         group_pts = sum(_depth(n) for n in grp.values())
         food = " ".join(v["name"] for v in venues if v["type"] in GROUPS[0])
         styles = sum(bool(re.search(pattern, food, re.I)) for pattern in [
@@ -262,15 +326,37 @@ def calculate(record, as_of=None):
         entropy = -sum(p * math.log(p) for p in probs)
         balance_pts = ((entropy / math.log(6)) if len(probs) > 1 else 0.0) * 16.0
         non_food = grp["park_spor"] + grp["kultur_sanat"]
-        non_food_pts = min(10.0, non_food * 0.65)
+        non_food_pts = min(16.0, non_food * 1.2)
+        essential_pts = (
+            min(8.0, essential_types_count * 2.8)
+            if not is_matched_pilot else 0.0
+        )
+        residential_quality_pts = (
+            min(12.0, 6.0 + (grp["park_spor"] - 3) * 0.7 + grp["gunluk"] * 0.8)
+            if (grp["park_spor"] >= 4 and grp["gunluk"] >= 2)
+            else 0.0
+        )
         eat_share = (grp["yeme_icme"] + grp["kafe"] + grp["gece"]) / len(venues)
         monoculture_pen = (
-            14 if (len(venues) >= 5 and eat_share >= 0.75 and non_food <= 4)
+            18 if (len(venues) >= 5 and eat_share >= 0.80 and non_food == 0)
+            else 14 if (len(venues) >= 5 and eat_share >= 0.75 and non_food <= 4)
             else 10 if (len(venues) >= 5 and eat_share >= 0.85 and grp["kultur_sanat"] < 4)
             else 0
         )
-        no_culture_pen = 6 if (grp["kultur_sanat"] == 0 and len(venues) >= 5) else 0
-        social = rounded(group_pts + style_pts + subtype_pts + balance_pts + non_food_pts - monoculture_pen - no_culture_pen)
+        # Only penalize complete lack of parks/culture on large commercial strips (>= 12 venues), never on 4-10 venue neighborhoods
+        no_culture_pen = 6 if (non_food == 0 and len(venues) >= 12) else 0
+        sparse_settlement_pen = (
+            6 if (not is_matched_pilot and population is not None and population < 500 and len(venues) <= 3)
+            else 0
+        )
+        raw_social = (
+            group_pts + style_pts + subtype_pts + balance_pts + non_food_pts + essential_pts + residential_quality_pts
+            - monoculture_pen - no_culture_pen - sparse_settlement_pen
+        )
+        # Smooth monotonic floor for small verified counts (never lets 2 venues outscore 5 diverse venues)
+        if not monoculture_pen and not sparse_settlement_pen and len(venues) <= 6:
+            raw_social = max(raw_social, 16 + len(venues) * 3.0 + len(types) * 2.0)
+        social = rounded(max(12, raw_social))
         eat_pct = round(eat_share * 100)
         active_groups = sum(1 for n in grp.values() if n > 0)
         monoculture_warning = (
@@ -292,14 +378,60 @@ def calculate(record, as_of=None):
             "monoculture_warning": monoculture_warning,
             "note": social_note,
         }
+        social_mode = "verified_venues"
+    elif geography_checked or record.get("social_checked"):
+        social = 12 if (population is not None and population < 500) else 15
+        social_diversity = {
+            "groups": grp,
+            "distinct_types": 0,
+            "active_groups": 0,
+            "eat_drink_share_pct": 0,
+            "monoculture_warning": "Harita ve web kaynaklarında doğrulanmış sosyal mekân kaydı çok az/bulunmadı; sosyal olanak zayıf değerlendirildi.",
+            "note": "Harita ve kaynak taramasında kafe, park, kültür veya günlük olanak kaydı bulunamadı.",
+        }
+        social_mode = "sparse"
     else:
         social = None
         social_diversity = None
+        social_mode = "none"
 
-    valid_news = [n for n in record.get("news", []) if n.get("sources") and 0 <= age(n.get("date"), today) <= 365]
-    if valid_news:
-        incidents = {}
-        for n in valid_news:
+    # Housing stock & neighborhood living standard adjustment on top of raw rent affordability
+    hsig = record.get("housing_signals") or {}
+    housing_quality_adj = 0
+    housing_quality_note = ""
+    if base_rent is not None and base_rent > 0 and not is_matched_pilot:
+        modern_bonus = min(5, int(hsig.get("modern_count") or 0) * 2)
+        distress_pen = min(10, int(hsig.get("distress_count") or 0) * 4)
+        dated_count = sum(1 for r in valid_listings if r.get("date"))
+        if population is not None and population < 500 and len(valid_listings) <= 1 and len(venues) <= 3:
+            housing_quality_adj = -12 + modern_bonus - distress_pen
+            housing_quality_note = f" Yerleşim ölçeği küçük (TÜİK nüfusu: {population}) ve aktif konut stoku sınırlı olduğu için konut standardı düzeltmesi ({housing_quality_adj:+d}) uygulandı."
+        elif population is not None and population < 900 and len(valid_listings) <= 1 and len(venues) <= 2:
+            housing_quality_adj = -6 + modern_bonus - distress_pen
+            housing_quality_note = f" Sınırlı kiralık konut stoku nedeniyle konut standardı düzeltmesi ({housing_quality_adj:+d}) uygulandı."
+        else:
+            established_bonus = 4 if (population is not None and population >= 1200 and (dated_count >= 1 or len(valid_listings) >= 2) and len(venues) >= 4) else 0
+            housing_quality_adj = max(-12, min(8, established_bonus + modern_bonus - distress_pen))
+            if housing_quality_adj != 0:
+                housing_quality_note = f" Konut stoku ve mahalle altyapı sinyalleri etkisi: {housing_quality_adj:+d} puan."
+    rent = rounded(base_rent + housing_quality_adj) if base_rent is not None else None
+
+    ambiguous_names = {"emniyet", "belediye", "adalet", "cumhuriyet", "hurriyet", "istiklal", "universite", "sanayi", "stadyum", "kultur"}
+    rec_norm_name = normalize(record.get("name") or "")
+    strict_news_re = re.compile(r"\b" + re.escape(rec_norm_name) + r"\s+mah(?:allesi|\b)") if rec_norm_name in ambiguous_names else None
+    valid_news = [
+        n for n in record.get("news", [])
+        if n.get("sources") and 0 <= age(n.get("date"), today) <= 365
+        and (strict_news_re is None or strict_news_re.search(normalize(n.get("summary") or "")))
+    ]
+    unique_news = {}
+    for n in valid_news:
+        ukey = (n.get("date") or "undated") + re.sub(r"\W", "", (n.get("summary") or "").lower(), flags=re.ASCII)[:90]
+        unique_news.setdefault(ukey, n)
+    unique_news_count = len(unique_news)
+    incidents = {}
+    if unique_news_count > 0:
+        for ukey, n in unique_news.items():
             text = (n.get("summary") or "").lower()
             is_crime_type = bool(re.search(r"suç|şiddet|asayiş|yangın|trafik", n.get("type", ""), re.I))
             severity = (25 if re.search(r"ölüm|öldür|yaşamını yitir|hayatını kaybet", text)
@@ -309,13 +441,27 @@ def calculate(record, as_of=None):
             if severity:
                 days = age(n.get("date"), today) if n.get("date") else 200
                 weight = 0.5 if days > 180 else 1.0
-                key = (n.get("date") or "undated") + re.sub(r"\W", "", text, flags=re.ASCII)[:90]
-                incidents[key] = severity * weight
-        penalties = sorted(incidents.values(), reverse=True)
-        deduction = (penalties[0] if len(penalties) > 0 else 0) + (penalties[1] * 0.6 if len(penalties) > 1 else 0) + (penalties[2] * 0.3 if len(penalties) > 2 else 0)
-        safety = rounded(max(10, 75 - deduction))
+                incidents[ukey] = severity * weight
+        if incidents:
+            penalties = sorted(incidents.values(), reverse=True)
+            raw_deduction = (penalties[0] if len(penalties) > 0 else 0) + (penalties[1] * 0.6 if len(penalties) > 1 else 0) + (penalties[2] * 0.3 if len(penalties) > 2 else 0)
+            incident_share = len(incidents) / unique_news_count
+            # Dampen isolated incidents in high-coverage neighborhoods; full weight when incidents dominate news
+            volume_factor = 0.65 + 0.35 * min(1.0, incident_share / 0.5) if unique_news_count >= 4 else (0.8 + 0.2 * incident_share)
+            if unique_news_count == len(incidents):
+                volume_factor = 1.0
+            safety = rounded(max(10, 78 - raw_deduction * volume_factor))
+            safety_mode = "incident_weighted"
+        else:
+            calm_bonus = min(7, round(math.log2(unique_news_count + 1) * 2.2))
+            safety = rounded(78 + calm_bonus)
+            safety_mode = "calm_confirmed"
+    elif news_checked:
+        safety = 78
+        safety_mode = "calm_no_news"
     else:
         safety = None
+        safety_mode = "none"
 
     hazard = record.get("hazard", {})
     value = hazard.get("value")
@@ -325,16 +471,49 @@ def calculate(record, as_of=None):
         lower += sum(count / 2 for point, count in dist_frequencies() if point == value)
         seismic = rounded((1 - lower / dist_point_count()) * 100)
     scores = dict(zip(["rent_cost", "transportation", "social_life", "safety_news", "earthquake_hazard"], [rent, transport, social, safety, seismic]))
+
+    # Profile-specific suitability adjustments grounded in concrete neighborhood attributes
+    small_units = sum(1 for r in valid_listings if r.get("rooms") in {"1+0", "1+1"})
+    family_units = sum(1 for r in valid_listings if r.get("rooms") in {"2+1", "3+1", "4+1"})
+    student_adj = (
+        (8 if has_campus else 0)
+        + (4 if night > 0 or frequency >= 10 else 0)
+        + (5 if (grp["yeme_icme"] + grp["kafe"]) >= 6 else 2 if (grp["yeme_icme"] + grp["kafe"]) >= 2 else -3 if social_mode == "sparse" else 0)
+        + (3 if small_units >= 2 else 0)
+        + (-5 if monthly is not None and monthly > 28000 else 3 if monthly is not None and monthly <= 16000 else 0)
+    )
+    family_adj = (
+        (7 if grp["park_spor"] >= 3 else 3 if grp["park_spor"] >= 1 else -5 if (venues or social_mode == "sparse") else 0)
+        + (4 if grp["kultur_sanat"] >= 1 else 0)
+        + (4 if family_units >= 2 else 2 if family_units == 1 else 0)
+        + (4 if safety is not None and safety >= 75 else -6 if safety is not None and safety < 50 else 0)
+        + (-5 if housing_quality_adj <= -8 else 3 if housing_quality_adj >= 4 else 0)
+        + (-8 if (social_diversity and social_diversity.get("monoculture_warning") and venues) or (grp["gece"] >= 3 and grp["park_spor"] <= 1) else 0)
+    )
+    professional_adj = (
+        (7 if (has_center_or_hub or has_rail) else 0)
+        + (5 if (frequency >= 10 or len(routes) >= 3) else -3 if transport_mode == "sparse" else 0)
+        + (4 if (grp["gunluk"] >= 2 and (grp["kafe"] + grp["yeme_icme"]) >= 3) else 0)
+        + (-4 if housing_quality_adj <= -8 else 2 if housing_quality_adj >= 4 else 0)
+        + (-5 if penalty >= 12 else 0)
+    )
+    profile_adjustments = {
+        "students": max(-15, min(18, student_adj)),
+        "families": max(-15, min(18, family_adj)),
+        "professionals": max(-15, min(18, professional_adj)),
+    }
+
+    ref_note = f"Referans 1+1 kira ölçeği: {REFERENCE_RENT_TL} TL (50/100 orta nokta).{housing_quality_note}"
     rent_reason = (
-        f"1+1 son 90 günlük tarihli ilan örnekleri: {rent_sample_count}. Medyan: {monthly} TL/ay. Net asgari ücret referansı: {income['amount']} TL."
+        f"1+1 son 90 günlük tarihli ilan örnekleri: {rent_sample_count}. Medyan: {monthly} TL/ay. {ref_note}"
         if rent_mode == "strict_1+1" and rent is not None else
-        f"1+1 ilan örnekleri ({rent_sample_count} kayıt, bazıları tarihsiz): medyan {monthly} TL/ay. Net asgari ücret referansı: {income['amount']} TL."
+        f"1+1 ilan örnekleri ({rent_sample_count} kayıt, bazıları tarihsiz): medyan {monthly} TL/ay. {ref_note}"
         if rent_mode == "undated_1+1" and rent is not None else
-        f"Farklı oda tiplerinden 1+1 eşdeğerine normalize edilmiş tahmin ({rent_sample_count} ilan): {monthly} TL/ay. Net asgari ücret referansı: {income['amount']} TL."
+        f"Farklı oda tiplerinden 1+1 eşdeğerine normalize edilmiş tahmin ({rent_sample_count} ilan): {monthly} TL/ay. {ref_note}"
         if rent_mode == "normalized_rooms" and rent is not None else
-        f"{len(valid_listings)} oda-normalize ilan ve {used_benchmarks} piyasa kira endeksi ({rent_sample_count} toplam örnek) ile 1+1 eşdeğer medyanı: {monthly} TL/ay. Net asgari ücret referansı: {income['amount']} TL."
+        f"{len(valid_listings)} oda-normalize ilan ve {used_benchmarks} piyasa kira endeksi ({rent_sample_count} toplam örnek) ile 1+1 eşdeğer medyanı: {monthly} TL/ay. {ref_note}"
         if rent_mode == "normalized_with_index" and rent is not None else
-        f"{used_benchmarks} piyasa kira endeksi verisinden 1+1 eşdeğer medyanı: {monthly} TL/ay. Net asgari ücret referansı: {income['amount']} TL."
+        f"{used_benchmarks} piyasa kira endeksi verisinden 1+1 eşdeğer medyanı: {monthly} TL/ay. {ref_note}"
         if rent_mode == "market_index" and rent is not None else
         "Kiralık konut ilanı veya piyasa endeksi örneği bulunamadı; nötr 50 verilmedi."
     )
@@ -343,31 +522,62 @@ def calculate(record, as_of=None):
         if transport_mode == "timetable" else
         f"Kaynaklı hat kaydı ({len(routes)} hat) doğrulandı; hareket saati tablosu ayrıştırılamadığı için hat ve raylı sistem kapsamı üzerinden ön gösterge hesaplandı ({transport}/100)."
         if transport_mode == "route_indicator" else
+        f"Yerel kaynaklarda {len(local_routes)} toplu taşıma/durak bulgusu saptandı; resmî tarife tablosu olmadan yerel erişim göstergesi hesaplandı ({transport}/100)."
+        if transport_mode == "local_transit" else
+        f"Harita ve kaynak taramasında doğrulanmış toplu taşıma hattı bulunamadı; düşük erişim tabanı uygulandı ({transport}/100)."
+        if transport_mode == "sparse" else
         "Resmî ulaşım hattı kaydı doğrulanamadığı için ulaşım puanı üretilmedi."
+    )
+    social_reason = (
+        f"Kaynaklı {len(venues)} mekân kaydı; {social_diversity['distinct_types']} farklı tür ve "
+        f"{social_diversity['active_groups']}/6 yaşam alanı üzerinden çeşitlilik ağırlıklı puanlandı ({social}/100). "
+        f"{social_diversity['note']} Mahalledeki tüm işletmelerin sayımı değildir."
+        if social_mode == "verified_venues" else
+        f"Harita (OSM) ve web taramasında doğrulanmış sosyal mekân kaydı bulunamadı; sosyal olanak zayıf olarak değerlendirildi ({social}/100)."
+        if social_mode == "sparse" else
+        "Sosyal yaşam veya günlük olanak kaydı bulunamadı."
+    )
+    safety_reason = (
+        f"Son 1 yıldaki {unique_news_count} tekil haber incelemesinden {len(incidents)} adli/güvenlik olayı haber hacmine göre ağırlıklandırıldı ({safety}/100). Resmî suç istatistiği değildir."
+        if safety_mode == "incident_weighted" else
+        f"Son 1 yıldaki {unique_news_count} yerel haberde doğrudan güvenlik/asayiş olayı saptanmadı; haber hacmiyle teyitli sakinlik göstergesi ({safety}/100)."
+        if safety_mode == "calm_confirmed" else
+        f"Son 1 yılda kaynaklara yansıyan olumsuz asayiş haberi bulunmadı; sakinlik taban puanı uygulandı ({safety}/100). Resmî suç istatistiği değildir."
+        if safety_mode == "calm_no_news" else
+        "Güvenlik ve yerel gündem değerlendirmesi için yeterli haber kaydı bulunamadı."
     )
     reasons = {
         "rent_cost": rent_reason,
         "transportation": transport_reason,
-        "social_life": (
-            f"Kaynaklı {len(venues)} mekân kaydı; {social_diversity['distinct_types']} farklı tür ve "
-            f"{social_diversity['active_groups']}/6 yaşam alanı üzerinden çeşitlilik ağırlıklı puanlandı ({social}/100). "
-            f"{social_diversity['note']} Mahalledeki tüm işletmelerin sayımı değildir."
-        ) if social is not None else "Sosyal yaşam veya günlük olanak kaydı bulunamadı.",
-        "safety_news": f"Son 1 yıldaki {len(valid_news)} tarihli/kaynaklı haber incelemesinden {len(incidents)} tekil olay ağırlıklandırıldı ({safety}/100). Resmî suç istatistiği değildir." if safety is not None else "Güvenlik ve yerel gündem değerlendirmesi için yeterli haber kaydı bulunamadı.",
+        "social_life": social_reason,
+        "safety_news": safety_reason,
         "earthquake_hazard": f"Akademik PGA grid değeri {value} g; ters grid yüzdeliği {seismic}/100. Grid uzaklığı {hazard.get('gridDistance')} km. Bina dayanıklılığı veya resmî AFAD güvenlik puanı değildir." if seismic is not None else "Kaynaklı ve en fazla 5 km uzaklıkta PGA grid noktası yok; bina güvenliği puanı üretilmedi.",
     }
     confidence = {
         "rent_cost": _confidence(rent_sample_count if rent is not None else 0, 3, 8),
-        "transportation": _confidence(len(routes) if transport is not None else 0, 3, 6),
-        "social_life": _confidence(len(venues) if social is not None else 0, 10, 25),
-        "safety_news": _confidence(len(valid_news) if safety is not None else 0, 4, 8),
+        "transportation": (
+            {"level": "low", "sample_count": 0, "label": "Sınırlı hat"}
+            if transport_mode == "sparse" else
+            _confidence((len(routes) + len(local_routes)) if transport is not None else 0, 3, 6)
+        ),
+        "social_life": (
+            {"level": "low", "sample_count": 0, "label": "Zayıf olanak"}
+            if social_mode == "sparse" else
+            _confidence(len(venues) if social is not None else 0, 10, 25)
+        ),
+        "safety_news": (
+            {"level": "low", "sample_count": 0, "label": "Olumsuz haber yok"}
+            if safety_mode == "calm_no_news" else
+            _confidence(unique_news_count if safety is not None else 0, 4, 8)
+        ),
         "earthquake_hazard": _confidence(1 if seismic is not None else 0, 1, 1),
     }
     return {"scores": scores, "reasons": reasons, "monthly_rent": monthly,
             "rent_sample_count": rent_sample_count, "benchmark_count": used_benchmarks,
             "rent_mode": rent_mode, "room_type": "1+1", "as_of": today,
             "confidence": confidence, "social_diversity": social_diversity,
-            "counts": {"rents": len(record.get("rents", [])), "venues": len(venues), "routes": len(routes), "news": len(record.get("news", []))}}
+            "profile_adjustments": profile_adjustments,
+            "counts": {"rents": len(record.get("rents", [])), "venues": len(venues), "routes": len(routes) + len(local_routes), "news": len(record.get("news", []))}}
 
 
 @lru_cache(maxsize=1)

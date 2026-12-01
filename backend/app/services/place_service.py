@@ -45,6 +45,35 @@ def neighborhood_directory():
     return result
 
 
+@lru_cache(maxsize=1)
+def _population_index():
+    directory = ROOT / "data/place_directory"
+    if not directory.exists():
+        return {}
+    provinces = {p["id"]: p["name"] for p in json.loads((directory / "provinces.json").read_text(encoding="utf-8"))}
+    districts = {d["id"]: d["name"] for d in json.loads((directory / "districts.json").read_text(encoding="utf-8"))}
+    rows = json.loads(gzip.decompress((directory / "neighborhoods.json.gz").read_bytes()))
+    index = {}
+    for row in rows:
+        prov = provinces.get(row["province_id"])
+        dist = districts.get(row["district_id"])
+        pop = row.get("population")
+        if prov and dist and isinstance(pop, int) and pop > 0:
+            key = (normalize(prov), normalize(dist), normalize(name_only(row["name"])))
+            index[key] = pop
+    return index
+
+
+def neighborhood_population(target):
+    """Official TÜİK ADNKS neighborhood population from local directory, if available."""
+    if not target or not all(target.get(k) for k in ("city", "district", "name")):
+        return None
+    if isinstance(target.get("population"), int) and target["population"] > 0:
+        return target["population"]
+    key = (normalize(target["city"]), normalize(target["district"]), normalize(name_only(target["name"])))
+    return _population_index().get(key)
+
+
 def suggest_neighborhoods(query, limit=10):
     words = [w for w in normalize(query).split() if w not in {"mahallesi", "mah"}]
     if not words:

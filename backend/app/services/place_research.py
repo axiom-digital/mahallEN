@@ -100,17 +100,17 @@ def research_queries(location):
     topics = [
         ('kiralık daire 1+1 2+1 aylık kira ilan', ['emlakjet.com']),
         ('kiralık daire 2+1 3+1 fiyat ilan', ['hepsiemlak.com']),
-        ('ortalama kiralık daire fiyatları kira endeksi endeksa zingat', None),
+        ('ortalama kiralık daire fiyatları kira endeksi konut metrekare bina yaşı doğalgaz endeksa zingat', None),
         ('otobüs hatları durak güzergah belediye resmi', None),
         ('vapur iskele hat sefer tarifesi -iptal', None),
         ('metro tramvay istasyon hat', None),
         ('kafe kahve adres', None),
         ('restoran lokanta adres', None),
-        ('market süpermarket fırın adres', None),
+        ('market süpermarket fırın eczane sağlık ocağı okul adres', None),
         ('spor salonu halı saha adres', None),
         ('park kütüphane kültür merkezi belediye', None),
         ('yerel haber asayiş polis olay', None),
-        ('belediye haber altyapı ulaşım çalışma', None),
+        ('belediye haber altyapı doğalgaz kentsel dönüşüm ulaşım çalışma', None),
         ('mahalle haber gündem gelişmeler', None),
         ('deprem zemin jeoloji AFAD belediye rapor', None),
     ]
@@ -282,14 +282,21 @@ def add_local_headlines(report, location, sources, supports):
     titles = {normalize(item["text"]) for item in items}
     locality = re.compile(r"\b" + re.escape(normalize(location["name"])) + r"\b")
     district = re.compile(r"\b" + re.escape(normalize(location["district"])) + r"\b")
+    AMBIGUOUS_NAMES = {"emniyet", "belediye", "adalet", "cumhuriyet", "hurriyet", "istiklal", "universite", "sanayi", "stadyum", "kultur"}
+    norm_loc_name = normalize(location["name"])
+    strict_mahalle = re.compile(r"\b" + re.escape(norm_loc_name) + r"\s+mah(?:allesi|\b)")
     for support in supports:
         if support.get("category") != "safety_news":
             continue
         for sid in support["source_ids"]:
             source = sources[sid]
             title = source["title"].strip()
-            if (source["url"] in used or normalize(title) in titles or not locality.search(normalize(title))
-                    or not district.search(normalize(title + " " + support["text"][:600]))
+            norm_title = normalize(title)
+            combined_head = normalize(title + " " + support["text"][:600])
+            if norm_loc_name in AMBIGUOUS_NAMES and not strict_mahalle.search(combined_head):
+                continue
+            if (source["url"] in used or norm_title in titles or not locality.search(norm_title)
+                    or not district.search(combined_head)
                     or not urlparse(source["url"]).path.strip("/")
                     or not iso_date((source.get("published_date") or "")[:10])):
                 continue

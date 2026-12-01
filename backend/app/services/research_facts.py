@@ -7,9 +7,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.services.place_service import normalize
 
 RESEARCH_VERSION = 5
-OFFICIAL_TRANSPORT = {"ulasim.muttas.com.tr", "eshot.gov.tr", "iett.istanbul", "iett.istanbul.tr",
+OFFICIAL_TRANSPORT = {
+    "ulasim.muttas.com.tr", "eshot.gov.tr", "iett.istanbul", "iett.istanbul.tr",
     "ego.gov.tr", "metro.istanbul", "izmir.bel.tr", "izdeniz.com.tr", "sehirhatlari.istanbul",
-    "ulasim.istanbul", "burulas.com.tr", "estram.com.tr", "ulasim.mersin.bel.tr"}
+    "ulasim.istanbul", "burulas.com.tr", "estram.com.tr", "ulasim.mersin.bel.tr",
+}
+
+
+def _is_official_transit_host(url):
+    host = (urlparse(url).hostname or "").removeprefix("www.").lower()
+    if host in OFFICIAL_TRANSPORT:
+        return True
+    return host.endswith((".bel.tr", ".gov.tr")) or "ulasim" in host
 PORTAL_RENT_HOSTS = ("emlakjet.com", "hepsiemlak.com", "sahibinden.com")
 ALLOWED_ROOMS = {"1+0", "1+1", "2+0", "2+1", "3+1", "4+1"}
 
@@ -162,10 +171,65 @@ def finding_date(finding, support, refs):
     return dates.pop() if len(dates) == 1 else None
 
 
+def _extract_housing_signals(location, sources, supports, sale_sqm_benchmarks):
+    """Extract deterministic housing & urban stock quality markers scoped to the neighborhood."""
+    norm_name = normalize(location.get("name") or "")
+    norm_dist = normalize(location.get("district") or "")
+    if not norm_name:
+        return {"modern_count": 0, "distress_count": 0, "sale_sqm_tl": None}
+
+    modern_hits = set()
+    distress_hits = set()
+    modern_patterns = [
+        ("dogalgaz", r"dogalgaz|kombi|merkezi isitma|yerden isitma"),
+        ("asansor", r"\basansor\w*"),
+        ("yeni_bina", r"sifir bina|yeni bina|[0-5]\s*yas\w*|yeni yapim"),
+        ("site_otopark", r"site icerisinde|kapali otopark|guvenlikli site"),
+        ("yalitim", r"isi yalitim\w*|mantolama\w*"),
+    ]
+    distress_patterns = [
+        ("sobali", r"\bsobali\b|soba ile"),
+        ("eski_metruk", r"metruk|gecekondu|kerpic|yigma bina|tadilat\w*\s+gerektir"),
+        ("kentsel_donusum", r"kentsel donusum|riskli alan|riskli yapi"),
+        ("altyapi_sorun", r"dogalgaz\s+yok|dogalgaz\s+bekl|kanalizasyon\s+sorun|altyapi\s+sorun|yol\s+bozuk"),
+    ]
+
+    for sup in supports:
+        raw_text = str(sup.get("text") or "")
+        ntext = normalize(raw_text)
+        if norm_name not in ntext or (norm_dist and norm_dist not in ntext):
+            continue
+        for key, pat in modern_patterns:
+            if re.search(pat, ntext):
+                modern_hits.add(key)
+        for key, pat in distress_patterns:
+            if re.search(pat, ntext):
+                distress_hits.add(key)
+
+    sqm_values = [b["amount"] for b in sale_sqm_benchmarks if 3000 <= b.get("amount", 0) <= 350000]
+    sale_sqm_tl = round( sorted(sqm_values)[len(sqm_values) // 2] ) if sqm_values else None
+    return {
+        "modern_count": len(modern_hits),
+        "modern_tags": sorted(modern_hits),
+        "distress_count": len(distress_hits),
+        "distress_tags": sorted(distress_hits),
+        "sale_sqm_tl": sale_sqm_tl,
+    }
+
+
+AMBIGUOUS_LOCALITY_NAMES = {
+    "emniyet", "belediye", "adalet", "cumhuriyet", "hurriyet",
+    "istiklal", "universite", "sanayi", "stadyum", "kultur",
+}
+
+
 def grounded_record(location, reference_date, findings, sources, supports):
-    record = {**location, "asOf": reference_date, "rents": [], "rent_benchmarks": [], "routes": [], "venues": [],
-              "news": [], "hazard": {}, "transportAlerts": []}
+    record = {**location, "asOf": reference_date, "rents": [], "rent_benchmarks": [], "sale_sqm_benchmarks": [],
+              "routes": [], "localRoutes": [], "venues": [], "news": [], "hazard": {}, "transportAlerts": [],
+              "news_checked": True}
     seen = set()
+    norm_loc_name = normalize(location["name"])
+    strict_mahalle_re = re.compile(r"\b" + re.escape(norm_loc_name) + r"\s+mah(?:allesi|\b)")
     for index, f in enumerate(findings):
         details = f.details
         if not details:
@@ -176,13 +240,13 @@ def grounded_record(location, reference_date, findings, sources, supports):
         local = details.local_evidence or f.evidence_quote
         if normalize(local) not in normalize(support):
             local = f.evidence_quote
-        if normalize(location["name"]) not in normalize(local):
+        if norm_loc_name not in normalize(local):
             continue
         posted = finding_date(f, support, refs)
         text = normalize(support)
         base = {"id": f"fact:{index+1}", "sources": refs, "date": posted}
         if f.category == "rent_cost" and details.amount_tl:
-            if normalize(location["name"]) not in normalize(f.evidence_quote):
+            if norm_loc_name not in normalize(f.evidence_quote):
                 continue  # A category page also contains recommendations in other localities.
             amount = details.amount_tl
             # The value must literally appear as a price, not an area/count/phone number.
@@ -191,7 +255,20 @@ def grounded_record(location, reference_date, findings, sources, supports):
             if not re.search(price, compact, re.I):
                 continue
             combined_norm = normalize(f.text + " " + f.evidence_quote)
+            urls_lower = " ".join((r.get("url") or "").lower() for r in refs)
+            is_sale_or_sqm = bool(
+                re.search(r"satilik|metrekare|\bm2\b", combined_norm)
+                or "satilik" in urls_lower
+                or "satılık" in urls_lower
+            )
             if re.search(r"ortalama|medyan|en ucuz|en pahali|en dusuk|en yuksek|endeks", combined_norm):
+                if is_sale_or_sqm:
+                    if 3000 <= amount <= 350000 and re.search(r"metrekare|\bm2\b", combined_norm):
+                        s_key = ("sale_sqm", tuple(sorted(f.source_ids)), amount)
+                        if s_key not in seen:
+                            record["sale_sqm_benchmarks"].append({**base, "amount": amount, "description": f.text})
+                            seen.add(s_key)
+                    continue  # Sale/m2 statistics must never pollute monthly rent benchmarks!
                 if 5000 <= amount <= 500000 and re.search(r"ortalama|medyan|endeks", combined_norm):
                     b_key = ("benchmark", tuple(sorted(f.source_ids)), amount)
                     if b_key not in seen:
@@ -206,34 +283,50 @@ def grounded_record(location, reference_date, findings, sources, supports):
                 continue  # Category/market statistics never enter individual listings.
             rooms = details.rooms if details.rooms and details.rooms in f.evidence_quote else "Belirtilmemiş"
             posted = source_date(details.date, f.evidence_quote, refs)
-            monthly = details.payment_period == "month" and bool(re.search(r"aylık|/\s*ay\b|per month|monthly", f.evidence_quote, re.I))
+            monthly = (not is_sale_or_sqm) and details.payment_period == "month" and bool(re.search(r"aylık|/\s*ay\b|per month|monthly", f.evidence_quote, re.I))
+            lease_kind = "sale" if is_sale_or_sqm else ("monthly" if monthly else "unknown")
             base["date"] = posted
             key = ("rent", tuple(sorted(f.source_ids)), amount, rooms)
             if key not in seen:
                 record["rents"].append({**base, "amount": amount, "rooms": rooms,
-                    "eligible": monthly and bool(posted), "lease": "monthly" if monthly else "unknown",
+                    "eligible": monthly and bool(posted), "lease": lease_kind,
                     "description": f.text})
                 seen.add(key)
         elif f.category == "transportation":
-            official = any((urlparse(s["url"]).hostname or "").removeprefix("www.") in OFFICIAL_TRANSPORT for s in refs)
-            code = details.route_code
-            if not official or any("iptal" in normalize(s.get("title", "")) for s in refs):
+            if any("iptal" in normalize(s.get("title", "")) for s in refs):
                 continue
-            candidates = [(code, details.route_name or f.text)] if code else re.findall(
-                r"\b(\d{1,3}[A-Z]{0,3})\s*/\s*(.*?)(?=\s+\d{1,3}[A-Z]{0,3}\s*/|$)", f.evidence_quote, re.S)
-            for route_code, route_name in candidates:
-                if not re.search(r"(?<!\w)" + re.escape(route_code) + r"(?!\w)", f.evidence_quote, re.I):
+            official = any(_is_official_transit_host(s["url"]) for s in refs)
+            code = details.route_code
+            if official:
+                candidates = [(code, details.route_name or f.text)] if code else re.findall(
+                    r"\b(\d{1,3}[A-Z]{0,3})\s*/\s*(.*?)(?=\s+\d{1,3}[A-Z]{0,3}\s*/|$)", f.evidence_quote, re.S)
+                added_official = False
+                for route_code, route_name in candidates:
+                    if not re.search(r"(?<!\w)" + re.escape(route_code) + r"(?!\w)", f.evidence_quote, re.I):
+                        continue
+                    key = ("route", route_code.casefold())
+                    if key not in seen:
+                        record["routes"].append({**base, "id": base["id"] + ":" + route_code, "code": route_code,
+                            "route": route_name.strip(), "localEvidence": f.text, "officialHeadingVerified": True})
+                        seen.add(key)
+                        added_official = True
+                if added_official:
                     continue
-                key = ("route", route_code.casefold())
-                if key not in seen:
-                    record["routes"].append({**base, "id": base["id"] + ":" + route_code, "code": route_code,
-                        "route": route_name.strip(), "localEvidence": f.text, "officialHeadingVerified": True})
-                    seen.add(key)
+            if re.search(r"otobüs|minibüs|dolmuş|hat|durak|tramvay|metro|sefer|güzerg", f.text + " " + f.evidence_quote, re.I):
+                lkey = ("local_route", normalize(f.text)[:80])
+                if lkey not in seen:
+                    record["localRoutes"].append({
+                        **base,
+                        "code": code or "Yerel",
+                        "route": (details.route_name or f.text).strip(),
+                        "localEvidence": f.text,
+                    })
+                    seen.add(lkey)
         elif f.category == "social_life" and details.name and (normalize(details.name) in text or
                 re.sub(r"\W", "", normalize(details.name)) in re.sub(r"\W", "", text)):
             allowed = {"cafe", "restaurant", "fast_food", "bar", "pub", "nightclub", "live_music", "supermarket",
                 "convenience", "marketplace", "bakery", "park", "playground", "community_centre", "arts_centre", "cinema",
-                "theatre", "library", "sports_centre", "fitness_centre"}
+                "theatre", "library", "sports_centre", "fitness_centre", "pharmacy", "school", "clinic", "doctors"}
             if details.venue_type not in allowed:
                 continue
             key = ("venue", normalize(details.name))
@@ -243,9 +336,13 @@ def grounded_record(location, reference_date, findings, sources, supports):
                     "scope": "reported_address"})
                 seen.add(key)
         elif f.category == "safety_news":
+            combined_news = normalize(f.text + " " + f.evidence_quote)
+            if norm_loc_name in AMBIGUOUS_LOCALITY_NAMES and not strict_mahalle_re.search(combined_news):
+                continue
             record["news"].append({**base, "summary": f.text,
                 "date_basis": "publication_date",
                 "type": "asayiş" if re.search("ölüm|öldür|silah|yarala|darp|hırsız|gasp", f.text, re.I) else "gündem"})
     existing_pairs = {(r.get("rooms"), int(r["amount"])) for r in record["rents"] if r.get("amount")}
     record["rents"].extend(_extract_portal_rents(location, sources, supports, existing_pairs))
+    record["housing_signals"] = _extract_housing_signals(location, sources, supports, record["sale_sqm_benchmarks"])
     return record

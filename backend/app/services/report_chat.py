@@ -574,19 +574,21 @@ async def _nvidia_reply(messages: list[dict]) -> dict:
     payload = {
         "model": settings.NVIDIA_CHAT_MODEL,
         "messages": messages,
-        "temperature": 0.55,
-        "max_tokens": 750,
+        "temperature": 0.5,
+        "max_tokens": 700,
         "response_format": {"type": "json_object"},
+        "chat_template_kwargs": {"enable_thinking": False},
     }
-    async with httpx.AsyncClient(timeout=httpx.Timeout(14, connect=4)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(16, connect=4)) as client:
         response = await client.post(
             NVIDIA_URL,
             json=payload,
             headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
         )
         response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
-    return json.loads(content)
+    content = (response.json()["choices"][0]["message"].get("content") or "").strip()
+    match = re.search(r"\{.*\}", content, re.S)
+    return json.loads(match.group(0) if match else content)
 
 
 def _gemini_reply_sync(system_prompt: str, memory_note: str, history: list[dict], question: str) -> dict:
@@ -673,23 +675,23 @@ async def conversational_reply(record: dict, assessment: dict, question: str, hi
 
     reply = None
     last_exc = None
-    if settings.gemini_keys:
-        try:
-            reply = await asyncio.to_thread(_gemini_reply_sync, system_prompt, memory_note, history, question)
-        except Exception as exc:
-            last_exc = exc
-            if not (settings.NVIDIA_API_KEY or settings.GROQ_API_KEY):
-                raise
-            logger.warning("Gemini chat pool failed (%s), falling back to backup provider", type(exc).__name__)
-
-    if reply is None and settings.NVIDIA_API_KEY:
+    if settings.NVIDIA_API_KEY:
         try:
             reply = await _nvidia_reply(messages)
         except Exception as exc:
             last_exc = exc
+            if not (settings.gemini_keys or settings.GROQ_API_KEY):
+                raise
+            logger.warning("NVIDIA chat failed (%s), falling back to Gemini/Groq", type(exc).__name__)
+
+    if reply is None and settings.gemini_keys:
+        try:
+            reply = await asyncio.to_thread(_gemini_reply_sync, system_prompt, memory_note, history, question)
+        except Exception as exc:
+            last_exc = exc
             if not settings.GROQ_API_KEY:
                 raise
-            logger.warning("NVIDIA chat failed (%s), falling back to Groq", type(exc).__name__)
+            logger.warning("Gemini chat pool failed (%s), falling back to Groq", type(exc).__name__)
 
     if reply is None and settings.GROQ_API_KEY:
         reply = await _groq_reply(messages)

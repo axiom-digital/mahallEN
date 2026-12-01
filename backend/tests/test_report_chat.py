@@ -78,10 +78,16 @@ def test_offline_reply_speaks_like_local_without_references_or_technical_jargon(
         assert isinstance(reply["suggestions"], list) and len(reply["suggestions"]) >= 1
 
 
-def test_conversational_reply_uses_gemini_first_falls_back_to_groq_and_strips_citations(monkeypatch):
+def test_conversational_reply_provider_chain_and_strips_citations(monkeypatch):
     record, assessment = _kotekli_record_and_assessment()
+    report_chat._FIRST_TURN_CACHE.clear()
+    monkeypatch.setattr(settings, "NVIDIA_API_KEY", "test-nvidia")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setattr(settings, "GEMINI_API_KEYS", "")
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-groq")
+
+    async def fail_nvidia(_messages):
+        raise RuntimeError("NVIDIA unavailable")
 
     def fail_gemini(_sys, _mem, _hist, _q):
         raise RuntimeError("Gemini unavailable")
@@ -92,6 +98,7 @@ def test_conversational_reply_uses_gemini_first_falls_back_to_groq_and_strips_ci
             "suggestions": ["Kiralar ne alemde?", "Route 48’de bir şeyler denemek ister misin?", "Gece otobüs var mı?"],
         }
 
+    monkeypatch.setattr(report_chat, "_nvidia_reply", fail_nvidia)
     monkeypatch.setattr(report_chat, "_gemini_reply_sync", fail_gemini)
     monkeypatch.setattr(report_chat, "_groq_reply", fake_groq)
 

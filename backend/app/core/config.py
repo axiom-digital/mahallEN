@@ -33,7 +33,7 @@ class Settings:
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
     GROQ_CHAT_MODEL: str = os.getenv("GROQ_CHAT_MODEL", "").strip() or "openai/gpt-oss-120b"
     NVIDIA_API_KEY: str = os.getenv("NVIDIA_API_KEY", "").strip()
-    NVIDIA_CHAT_MODEL: str = os.getenv("NVIDIA_CHAT_MODEL", "").strip() or "mistralai/mistral-large-4-1t-a52b"
+    NVIDIA_CHAT_MODEL: str = os.getenv("NVIDIA_CHAT_MODEL", "").strip() or "nvidia/nemotron-3-ultra-550b-a55b"
     TAVILY_API_KEY: str = os.getenv("TAVILY_API_KEY", "")
     GEMINI_REPORT_MODEL: str = os.getenv("GEMINI_REPORT_MODEL", "gemini-3.5-flash-lite")
     GEMINI_CHAT_MODEL: str = os.getenv("GEMINI_CHAT_MODEL", "").strip() or os.getenv("GEMINI_REPORT_MODEL", "gemini-3.5-flash-lite")

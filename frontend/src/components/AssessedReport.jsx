@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { MessageCircle, Plus } from 'lucide-react';
 import { budgetScore, normalizeScoreValue } from '../scoring.mjs';
 import ReportChat from './ReportChat';
 import NeighborhoodGuide from './report/NeighborhoodGuide';
@@ -23,6 +23,12 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   })();
   const [activeMode, setActiveMode] = useState(initialMode);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [chatTrigger, setChatTrigger] = useState(null);
+  const shortName = (report.name || 'Mahalle').replace(/\s+Mahallesi$/i, '').trim() || 'Mahalle';
+
+  function openLocalChat(prompt = '') {
+    setChatTrigger({ id: Date.now() + Math.random(), prompt });
+  }
 
   const assessment = report.assessment;
   const calculation = assessment.calculation || {};
@@ -156,6 +162,40 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         openCategory={openCategory}
       />
 
+      <section className="local-chat-invite" aria-label="Mahalle yerlisiyle sohbet daveti">
+        <div className="local-chat-invite-copy">
+          <span className="local-chat-invite-eyebrow">
+            <MessageCircle size={13} aria-hidden="true" />
+            Canlı mahalle muhabbeti
+          </span>
+          <h3>{shortName} yerlisiyle mesajlaş.</h3>
+          <p>
+            Sıkıcı rakamlar ya da kaynak linkleri olmadan; sokakların akşam havasını, kiraları,
+            ulaşımı veya burada yaşamanın nasıl hissettirdiğini bir mahalle sakinine sor.
+          </p>
+        </div>
+        <div className="local-chat-invite-actions">
+          <button
+            type="button"
+            className="local-chat-chip"
+            onClick={() => openLocalChat('Buraların genel havası nasıl, sence burada yaşanır mı?')}
+          >
+            Buralar nasıl, yaşanır mı?
+          </button>
+          <button
+            type="button"
+            className="local-chat-chip"
+            onClick={() => openLocalChat('Akşamları sokaklar hareketli mi, nerelere takılıyorsunuz?')}
+          >
+            Akşamları ortam nasıl?
+          </button>
+          <button type="button" className="local-chat-cta" onClick={() => openLocalChat('')}>
+            <MessageCircle size={15} aria-hidden="true" />
+            <span>Muhabbeti aç</span>
+          </button>
+        </div>
+      </section>
+
       {/* PRINT-ONLY EXECUTIVE APPENDIX */}
       <section className="print-only border-t border-slate-300 p-4">
         <h3 className="text-sm font-semibold text-slate-900">Özet Ölçüm ve Kayıt Notları</h3>
@@ -218,7 +258,14 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         Puanlar kaynaklı proje göstergeleridir. Ev seçerken kaynağın tarihini ve binanın kendi koşullarını birlikte değerlendir.
       </p>
 
-      <ReportChat key={report.slug} slug={report.slug} name={report.name} />
+      <ReportChat
+        key={report.slug}
+        slug={report.slug}
+        name={report.name}
+        district={report.district}
+        city={report.city}
+        externalTrigger={chatTrigger}
+      />
 
       <CategoryEvidence
         selectedCategoryDef={selectedCategoryDef}

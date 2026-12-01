@@ -264,4 +264,5 @@ def test_new_report_explains_rent_and_chat_remembers_room_type(client, monkeypat
     assert response.status_code == 200
     body = response.json()
     assert all(term in body["answer"] for term in ("1+1", "25.000 TL", "22.000 TL"))
-    assert body["sources"][0]["url"] == ref[0]["url"]
+    assert body["sources"] == []
+    assert "[K" not in body["answer"]

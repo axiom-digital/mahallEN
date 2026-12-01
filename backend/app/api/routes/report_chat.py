@@ -4,19 +4,19 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.orm import Session
+
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.report_cache import ReportCache
 from app.services import place_assessment, rule_scoring
-from pydantic import BaseModel, Field, StringConstraints
-
-from app.core.config import settings
 from app.services.report_chat import conversational_reply, offline_reply
 
 
 router = APIRouter(prefix="/places", tags=["Report Chat"])
 logger = logging.getLogger(__name__)
-Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
 Answer = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
 
 
@@ -27,7 +27,7 @@ class ChatTurn(BaseModel):
 
 class ChatRequest(BaseModel):
     question: Question
-    history: list[ChatTurn] = Field(default_factory=list, max_length=6)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=16)
 
 
 class ChatSource(BaseModel):
@@ -38,7 +38,8 @@ class ChatSource(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: Answer
-    sources: list[ChatSource]
+    sources: list[ChatSource] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
 
 
 @router.post("/{slug}/chat", response_model=ChatResponse)
@@ -52,13 +53,13 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
     history = [turn.model_dump() for turn in body.history]
     state = request.app.state
     use_provider = False
-    if settings.GROQ_API_KEY:
+    if settings.GROQ_API_KEY or settings.GEMINI_API_KEY:
         with state.report_chat_lock:
             now = monotonic()
             requests = state.report_chat_requests
             while requests and now - requests[0] >= 60:
                 requests.popleft()
-            use_provider = len(requests) < 24 and now >= state.report_chat_not_before
+            use_provider = len(requests) < 30 and now >= state.report_chat_not_before
             if use_provider:
                 requests.append(now)
 
@@ -75,7 +76,7 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
                     delay = min(60, max(1, int(retry_after)))
                 with state.report_chat_lock:
                     state.report_chat_not_before = max(state.report_chat_not_before, monotonic() + delay)
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        except Exception as exc:
             logger.warning("Report chat provider reply unavailable (%s)", type(exc).__name__)
 
     return offline_reply(record, assessment, body.question, history)

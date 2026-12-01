@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRightLeft, Info, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, FileText, Info, RefreshCw } from 'lucide-react';
 import './comparison/comparison.css';
 import ScoreChannel from './comparison/ScoreChannel';
 import AppShell from './AppShell';
@@ -118,7 +118,7 @@ export default function ComparisonView({
                   </>
                 ) : (
                   <>
-                    <Sparkles size={13} />
+                    <FileText size={13} />
                     <span>Raporu şimdi hazırla</span>
                   </>
                 )}
@@ -222,7 +222,7 @@ export default function ComparisonView({
                 className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card"
               >
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                  <Sparkles size={15} className="text-slate-500" />
+                  <FileText size={15} className="text-slate-500" />
                   <span>{d.name} · Sentez Özeti</span>
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-slate-700">

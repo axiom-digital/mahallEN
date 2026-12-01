@@ -83,20 +83,26 @@ export default function ReportDashboard({
   loadingPhase = 'checking',
   loadingPlace,
   error = null,
+  onBack,
   onRetry,
   onResetSearch,
 }) {
   if (loading) {
-    return <ReportLoading key={selectedSlug} place={loadingPlace} phase={loadingPhase} />;
+    return (
+      <div style={{ padding: '24px var(--gutter)' }}>
+        <ReportLoading key={selectedSlug} place={loadingPlace} phase={loadingPhase} />
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div
-        className="mx-auto max-w-xl rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-card"
-        role="alert"
-        data-testid="report-error"
-      >
+      <div style={{ padding: '48px var(--gutter)' }}>
+        <div
+          className="mx-auto max-w-xl rounded-[6px] border border-[#a6a798] bg-[#fbfaf4] p-8 text-center"
+          role="alert"
+          data-testid="report-error"
+        >
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
           <AlertTriangle size={24} aria-hidden="true" />
         </div>
@@ -112,6 +118,7 @@ export default function ReportDashboard({
             <RefreshCw size={13} aria-hidden="true" />
           </button>
         )}
+        </div>
       </div>
     );
   }
@@ -119,7 +126,7 @@ export default function ReportDashboard({
   if (!report) {
     return (
       <div
-        className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-card"
+        className="mx-auto my-12 max-w-xl rounded-[6px] border border-[#a6a798] bg-[#fbfaf4] p-8 text-center"
         role="status"
         data-testid="report-empty"
       >
@@ -151,6 +158,7 @@ export default function ReportDashboard({
       <AssessedReport
         key={report.slug}
         report={report}
+        onBack={onBack}
         onReloadReport={onReloadReport}
         refreshing={refreshing}
       />

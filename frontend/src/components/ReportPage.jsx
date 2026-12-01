@@ -63,20 +63,9 @@ export default function ReportPage({ id }) {
   return (
     <AppShell activeRoute="home">
       <main
-        className="station-workspace [overflow-wrap:anywhere] mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+        className="station-report-main [overflow-wrap:anywhere]"
         aria-label="Mahalle raporu"
       >
-        <div className="no-print mb-5">
-          <a
-            href="/"
-            onClick={goHome}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-card transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Aramaya dön</span>
-          </a>
-        </div>
-
         <ReportDashboard
           report={report}
           selectedSlug={id}
@@ -84,6 +73,7 @@ export default function ReportPage({ id }) {
           loadingPhase={phase}
           loadingPlace={place}
           error={error}
+          onBack={goHome}
           onRetry={() => setRetry((value) => value + 1)}
           onReloadReport={() => setRetry((value) => value + 1)}
         />

@@ -1,0 +1,988 @@
+.station-report {
+  color: var(--text);
+  background: var(--sheet);
+}
+
+/* ==========================================================================
+   1. TEENAGE ENGINEERING INSPIRED TECHNICAL SPEC BAR & SPLIT FIELD HERO
+   ========================================================================== */
+.te-specbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px var(--gutter);
+  border-bottom: 1px solid #b5b5a8;
+  background: #ecebe0;
+  font: 600 10.5px/1.3 var(--mono);
+  letter-spacing: 0.09em;
+  color: #4b4e43;
+}
+
+.te-specbar-left,
+.te-specbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.te-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid #96988a;
+  border-radius: 2px;
+  background: #f9f8f0;
+  color: #20221e;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.te-back:hover {
+  background: #20221e;
+  border-color: #20221e;
+  color: #f4f2ea;
+  transform: translateX(-2px);
+}
+
+.te-spec-tag {
+  color: #63665a;
+}
+
+.te-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9a9c8e;
+}
+
+.te-dot.is-live {
+  background: var(--orange, #fd642d);
+  box-shadow: 0 0 0 3px rgba(253, 100, 45, 0.2);
+}
+
+/* Split Architectural Grid — crisp exposed hairlines like teenage.engineering */
+.te-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 1.02fr);
+  border-bottom: 1px solid #adac9f;
+  background: var(--sheet);
+}
+
+.te-hero-sheet {
+  padding: clamp(28px, 4vw, 56px) clamp(24px, 3.6vw, 54px) clamp(28px, 4vw, 52px) var(--gutter);
+  border-right: 1px solid #b5b5a8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+}
+
+.te-index-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 10.5px/1.2 var(--mono);
+  letter-spacing: 0.1em;
+  color: #66695d;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #cecfc2;
+}
+
+.te-title {
+  margin: 16px 0 0;
+  font-size: clamp(54px, 5.8vw, 104px);
+  font-weight: 660;
+  letter-spacing: -0.075em;
+  line-height: 0.9;
+  color: #20221e;
+}
+
+.te-title span {
+  color: var(--orange, #fd642d);
+}
+
+/* 4-Cell Micro Telemetry Matrix */
+.te-telemetry {
+  margin: 22px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid #c6c7ba;
+  border-left: 1px solid #c6c7ba;
+}
+
+.te-telemetry-cell {
+  padding: 9px 12px;
+  border-right: 1px solid #c6c7ba;
+  border-bottom: 1px solid #c6c7ba;
+  background: #f8f7ef;
+}
+
+.te-telemetry-cell dt {
+  font: 600 9.5px/1.2 var(--mono);
+  letter-spacing: 0.09em;
+  color: #686b5f;
+}
+
+.te-telemetry-cell dd {
+  margin: 3px 0 0;
+  font: 650 13px/1.25 var(--mono);
+  color: #20221e;
+}
+
+.te-verdict-block {
+  animation: report-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.te-verdict-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 700 10.5px/1.3 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #20221e;
+  margin-bottom: 7px;
+}
+
+.te-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange, #fd642d);
+}
+
+.te-verdict-block p {
+  margin: 0;
+  font-size: clamp(14.5px, 1.05vw, 16.5px);
+  line-height: 1.56;
+  color: #2c3027;
+  max-width: 48ch;
+}
+
+.te-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.te-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #96988a;
+  border-radius: 2px;
+  background: #fbfaf2;
+  font: 600 11.5px/1.2 var(--mono);
+  letter-spacing: 0.02em;
+  color: #20221e;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.te-actions button:hover {
+  background: #20221e;
+  border-color: #20221e;
+  color: #f4f2ea;
+}
+
+/* ==========================================================================
+   RIGHT PANEL: TE FIELD ANALYZER M-04 (Anodized Flat Deck + OLED + Keybank)
+   ========================================================================== */
+.te-analyzer {
+  padding: clamp(24px, 3.4vw, 44px) var(--gutter) clamp(24px, 3.4vw, 44px) clamp(24px, 3.2vw, 44px);
+  background: linear-gradient(160deg, #e5e5da 0%, #d8d9cd 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.te-analyzer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 650 10.5px/1.2 var(--mono);
+  letter-spacing: 0.1em;
+  color: #46493f;
+}
+
+.te-analyzer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.te-analyzer-brand b {
+  color: #1d201b;
+  letter-spacing: 0.06em;
+}
+
+.te-analyzer-brand small {
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: #20221e;
+  color: #f4f2ea;
+  font-size: 9.5px;
+}
+
+.te-led-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fd642d;
+  box-shadow: 0 0 8px rgba(253, 100, 45, 0.75);
+  animation: te-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes te-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.42; }
+}
+
+/* High-Contrast Pitch-Charcoal TE OLED Module */
+.te-oled {
+  border-radius: 6px;
+  border: 2px solid #2d312a;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.045) 1px, transparent 0) 0 0 / 12px 12px,
+    #171a16;
+  color: #f3f4ea;
+  padding: clamp(16px, 2vw, 24px);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.65);
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(175px, 0.85fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.te-oled-readout-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.te-oled-tag {
+  display: block;
+  font: 600 10px/1.2 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fd642d;
+}
+
+.te-oled-name {
+  display: block;
+  margin-top: 5px;
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: #f6f7ee;
+  line-height: 1.15;
+}
+
+.te-oled-digits-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.te-oled-digits {
+  font: 500 clamp(56px, 5.4vw, 84px)/0.88 var(--mono);
+  letter-spacing: -0.08em;
+  font-variant-numeric: tabular-nums;
+  color: #f7f8ef;
+}
+
+.te-oled-digits small {
+  font-size: 0.26em;
+  letter-spacing: 0;
+  color: #8c9284;
+  margin-left: 3px;
+}
+
+.te-oled-delta {
+  font: 700 10.5px/1 var(--mono);
+  padding: 4px 6px;
+  border-radius: 2px;
+  letter-spacing: 0.04em;
+}
+
+.te-oled-delta.is-pos {
+  background: rgba(190, 227, 132, 0.16);
+  color: #cbe896;
+  border: 1px solid rgba(190, 227, 132, 0.35);
+}
+
+.te-oled-delta.is-neg {
+  background: rgba(253, 100, 45, 0.18);
+  color: #ff9e75;
+  border: 1px solid rgba(253, 100, 45, 0.4);
+}
+
+.te-oled-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  font: 500 10.5px/1.35 var(--mono);
+  color: #989f90;
+}
+
+.te-oled-inspect {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ff9c69;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.te-oled-inspect:hover {
+  color: #fff;
+}
+
+/* 5 Motorized Spectrum / Equalizer Columns inside OLED */
+.te-spectrum {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.te-fader-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  border-radius: 3px;
+  transition: background 140ms ease;
+}
+
+.te-fader-col:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.te-fader-val {
+  font: 600 10px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: #aeb5a6;
+}
+
+.te-fader-col.is-selected .te-fader-val {
+  color: #ff945e;
+  font-weight: 700;
+}
+
+.te-fader-track {
+  position: relative;
+  width: 16px;
+  flex: 1;
+  min-height: 98px;
+  background:
+    repeating-linear-gradient(to top, rgba(255, 255, 255, 0.09) 0 2px, transparent 2px 5px),
+    #232822;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.te-fader-bar {
+  display: block;
+  width: 100%;
+  background: linear-gradient(to top, #8ca878, #d9ecaa);
+  mask-image: repeating-linear-gradient(to top, black 0 3px, transparent 3px 5px);
+  -webkit-mask-image: repeating-linear-gradient(to top, black 0 3px, transparent 3px 5px);
+  transition: height 580ms cubic-bezier(0.2, 1.12, 0.3, 1), background 200ms ease;
+}
+
+.te-fader-col.is-selected .te-fader-bar {
+  background: linear-gradient(to top, #e25322, #ffb085);
+}
+
+/* Floating Orange Profile Weight Indicator Line */
+.te-fader-weight-cap {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  height: 2.5px;
+  background: #fd642d;
+  box-shadow: 0 0 6px rgba(253, 100, 45, 0.85);
+  transition: bottom 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.te-fader-lbl {
+  font: 700 9.5px/1 var(--mono);
+  letter-spacing: 0.06em;
+  color: #888f81;
+}
+
+.te-fader-col.is-selected .te-fader-lbl {
+  color: #f7f8ef;
+}
+
+/* 4 Sculpted TE EP-133 / OP-XY Mechanical Keycaps */
+.te-keybank {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.te-keycap {
+  position: relative;
+  text-align: left;
+  padding: 10px 11px 9px;
+  border-radius: 5px;
+  border: 1px solid #9fa294;
+  background: linear-gradient(180deg, #f6f5ed 0%, #e4e4d8 100%);
+  box-shadow:
+    0 3px 0 #95988a,
+    0 5px 10px -4px rgba(32, 34, 30, 0.25),
+    inset 0 1px 0 #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: transform 95ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 95ms ease, background 140ms ease;
+}
+
+.te-keycap:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #ecece1 100%);
+}
+
+.te-keycap:active,
+.te-keycap[aria-pressed="true"] {
+  transform: translateY(2.5px);
+}
+
+.te-keycap[aria-pressed="true"] {
+  background: #232721;
+  border-color: #171a16;
+  box-shadow:
+    0 1px 0 #111310,
+    inset 0 2px 5px rgba(0, 0, 0, 0.55);
+}
+
+.te-keycap-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.te-key-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b8baa9;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+
+.te-keycap[aria-pressed="true"] .te-key-led {
+  background: #fd642d;
+  box-shadow: 0 0 8px #fd642d, 0 0 2px #ffd2bd;
+}
+
+.te-key-code {
+  font: 650 9.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: #6d7064;
+}
+
+.te-keycap[aria-pressed="true"] .te-key-code {
+  color: #8f9688;
+}
+
+.te-key-score {
+  display: block;
+  font: 600 clamp(24px, 2.3vw, 31px)/0.95 var(--mono);
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+  color: #1f221d;
+}
+
+.te-keycap[aria-pressed="true"] .te-key-score {
+  color: #f6f7ee;
+}
+
+.te-keycap-foot {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.te-key-label {
+  font: 650 11px/1.1 var(--mono);
+  color: #3e4238;
+}
+
+.te-keycap[aria-pressed="true"] .te-key-label {
+  color: #ff9c69;
+}
+
+.te-key-mini-bar {
+  display: block;
+  width: 100%;
+  height: 2.5px;
+  background: #cccdc0;
+  overflow: hidden;
+}
+
+.te-key-mini-bar > span {
+  display: block;
+  height: 100%;
+  background: #4e5447;
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.te-keycap[aria-pressed="true"] .te-key-mini-bar {
+  background: #383e35;
+}
+
+.te-keycap[aria-pressed="true"] .te-key-mini-bar > span {
+  background: #fd642d;
+}
+
+/* ==========================================================================
+   2. LOWER SECTIONS (KEPT INTACT — Swiss Hairline Strip, Editorial, Transit)
+   ========================================================================== */
+.report-ledger {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-bottom: 1px solid #adac9f;
+  background: var(--sheet);
+}
+
+.report-ledger-cell {
+  position: relative;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: clamp(20px, 2.3vw, 34px) clamp(16px, 2vw, 30px);
+  border-right: 1px solid #b5b5a8;
+  min-height: 168px;
+  transition: background 180ms ease;
+  animation: report-cell-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.report-ledger-cell:nth-child(1) { animation-delay: 30ms; }
+.report-ledger-cell:nth-child(2) { animation-delay: 80ms; }
+.report-ledger-cell:nth-child(3) { animation-delay: 130ms; }
+.report-ledger-cell:nth-child(4) { animation-delay: 180ms; }
+.report-ledger-cell:nth-child(5) {
+  border-right: 0;
+  animation-delay: 230ms;
+}
+
+.report-ledger-cell:hover {
+  background: #e3e5d7;
+}
+
+.report-ledger-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.report-ledger-top small {
+  font: 600 10.5px/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #55594d;
+}
+
+.report-ledger-arrow {
+  color: #55594d;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease;
+}
+
+.report-ledger-cell:hover .report-ledger-arrow {
+  transform: translate(3px, -3px);
+  color: #cb4821;
+}
+
+.report-ledger-score {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font: 500 clamp(38px, 3.6vw, 58px)/0.95 var(--mono);
+  letter-spacing: -0.07em;
+  font-variant-numeric: tabular-nums;
+  color: #20221e;
+}
+
+.report-ledger-score span {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: #676a5e;
+}
+
+.report-ledger-title {
+  display: block;
+  font-size: clamp(16px, 1.3vw, 20px);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  color: #20221e;
+  margin-bottom: 4px;
+}
+
+.report-ledger-fact {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #4c5044;
+}
+
+.report-editorial {
+  padding: clamp(42px, 5.4vw, 88px) var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.35fr);
+  gap: 6vw;
+  border-bottom: 1px solid #adac9f;
+}
+
+.report-editorial h2,
+.report-transit-rack h2,
+.report-accordions h2 {
+  font-size: clamp(32px, 3.2vw, 58px);
+  font-weight: 650;
+  letter-spacing: -0.072em;
+  line-height: 0.94;
+  margin: 0;
+}
+
+.report-editorial-lead small,
+.report-transit-rack small,
+.report-accordions-head small {
+  display: block;
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #56564c;
+  margin-bottom: 10px;
+}
+
+.report-notes {
+  margin-top: 28px;
+  border-top: 1px solid #b5b5a8;
+}
+
+.report-note-row {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #cecfc2;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #242720;
+}
+
+.report-note-mark {
+  font: 700 14px/1.3 var(--mono);
+  color: #2e523c;
+}
+
+.report-note-mark.is-warn {
+  color: #b8421b;
+}
+
+.report-prose {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.report-prose p {
+  margin: 0;
+  font-size: clamp(16px, 1.15vw, 18.5px);
+  line-height: 1.66;
+  color: #22251f;
+  max-width: 64ch;
+}
+
+.report-prose p:first-child {
+  font-size: clamp(18px, 1.35vw, 22px);
+  line-height: 1.5;
+  font-weight: 520;
+  letter-spacing: -0.02em;
+}
+
+.report-transit-rack {
+  padding: clamp(36px, 4.6vw, 74px) var(--gutter);
+  background: #292d27;
+  color: #f0f1e5;
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.35fr);
+  gap: 6vw;
+  align-items: start;
+}
+
+.report-transit-rack small {
+  color: #a9b0a0;
+}
+
+.report-transit-rack p {
+  margin: 14px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #cfd3c4;
+  max-width: 36ch;
+}
+
+.report-transit-btn {
+  margin-top: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--orange);
+  color: #211c14;
+  border-radius: 3px;
+  padding: 9px 14px;
+  font: 650 13px/1.2 var(--mono);
+  transition: filter 140ms ease, transform 100ms ease;
+}
+
+.report-transit-btn:hover {
+  filter: brightness(1.06);
+}
+
+.report-transit-rack .guide-stops {
+  border-top: 1px solid #454b41;
+}
+
+.report-transit-rack .guide-stops li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #454b41;
+  font-size: 15px;
+  font-weight: 560;
+  color: #f3f4e9;
+}
+
+.report-transit-rack .guide-stops small {
+  margin: 0;
+  font: 500 12px/1.4 var(--mono);
+  color: #ffad80;
+  text-align: right;
+}
+
+.guide-explainer .guide-stops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guide-explainer .guide-stops li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #c6c5b7;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.guide-explainer .guide-stops small {
+  font: 600 11px/1.4 var(--mono);
+  color: #4a4e40;
+}
+
+.report-accordions {
+  padding: clamp(38px, 4.8vw, 76px) var(--gutter);
+  display: grid;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.35fr);
+  gap: 6vw;
+  align-items: start;
+}
+
+.report-accordion-list {
+  border-bottom: 1px solid #a4a799;
+}
+
+.report-fold,
+.report-accordion-list #report-method {
+  border: 0;
+  border-top: 1px solid #a4a799;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.report-fold > summary,
+.report-accordion-list #report-method > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  padding: 18px 0;
+  font-size: 15px;
+  font-weight: 620;
+  color: #20221e;
+}
+
+.report-fold > summary::-webkit-details-marker,
+.report-accordion-list #report-method > summary::-webkit-details-marker {
+  display: none;
+}
+
+.report-fold > summary svg {
+  transition: transform 220ms ease;
+}
+
+.report-fold[open] > summary svg {
+  transform: rotate(45deg);
+}
+
+.report-fold-body {
+  padding: 0 0 24px;
+}
+
+.report-accordion-list #report-method > div {
+  border-top: 0;
+  padding: 0 0 24px;
+}
+
+.report-footnote {
+  padding: 0 var(--gutter) 28px;
+  font: 500 11.5px/1.5 var(--mono);
+  color: #626559;
+}
+
+.guide-explainer {
+  background: #f6f3e7;
+  border-left: 4px solid #ec7038;
+  padding: 16px;
+  color: #272b22;
+  line-height: 1.6;
+  border-radius: 4px;
+}
+
+.guide-explainer h4 {
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+
+.guide-drawer {
+  background: var(--sheet);
+}
+
+@keyframes report-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes report-cell-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1040px) {
+  .te-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .te-hero-sheet {
+    border-right: 0;
+    border-bottom: 1px solid #b5b5a8;
+    padding-inline: var(--gutter);
+  }
+
+  .te-analyzer {
+    padding-inline: var(--gutter);
+  }
+
+  .report-ledger {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .report-ledger-cell {
+    border-bottom: 1px solid #b5b5a8;
+  }
+
+  .report-editorial,
+  .report-transit-rack,
+  .report-accordions {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+@media (max-width: 640px) {
+  .te-oled {
+    grid-template-columns: 1fr;
+  }
+
+  .te-spectrum {
+    padding-left: 0;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .te-keybank {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .te-verdict-block,
+  .report-ledger-cell,
+  .te-fader-bar,
+  .te-fader-weight-cap,
+  .te-led-live {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media print {
+  .te-actions,
+  .te-back,
+  .te-oled-inspect,
+  .report-transit-btn {
+    display: none;
+  }
+}

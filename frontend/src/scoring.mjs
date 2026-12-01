@@ -2,7 +2,7 @@
 export const agreedWeights = { rent: 32, transport: 10, social: 28, news: 20, hazard: 10 };
 export const profiles = {
   general: { label: 'Genel', weights: agreedWeights },
-  student: { label: 'Öğrenci', weights: { rent: 30, transport: 25, social: 25, news: 10, hazard: 10 } },
+  student: { label: 'Öğrenci', weights: { rent: 30, transport: 20, social: 40, news: 5, hazard: 5 } },
   family: { label: 'Aile', weights: { rent: 20, transport: 15, social: 15, news: 25, hazard: 25 } },
   professional: { label: 'Çalışan', weights: { rent: 20, transport: 30, social: 15, news: 20, hazard: 15 } },
 };

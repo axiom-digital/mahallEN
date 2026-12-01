@@ -99,3 +99,20 @@ def test_deterministic_portal_rent_extractor_collects_multiple_listings_and_reje
     r = grounded_record(TARGET, "2026-11-20", [], sources, supports)
     extracted = sorted((x["rooms"], x["amount"]) for x in r["rents"])
     assert extracted == [("1+1", 31000), ("2+1", 42000), ("3+1", 55000)]
+
+
+def test_sale_sqm_is_never_confused_with_monthly_rent_and_institutional_news_is_filtered():
+    dinar_sucikan = {"name": "Suçıkan", "district": "Dinar", "city": "Afyonkarahisar"}
+    sources = {"S1": {"id": "S1", "title": "Satılık Konut", "url": "https://www.emlakjet.com/satilik-konut/dinar-sucikan"}}
+    quote = "Suçıkan Mahallesi satılık konut piyasasında ortalama metrekare fiyatı 23.462 TL düzeyindedir."
+    findings = [Finding(category="rent_cost", text=quote, evidence_quote=quote, source_ids=["S1"], details={"amount_tl": 23462})]
+    rec = grounded_record(dinar_sucikan, "2026-11-20", findings, sources, [{"text": quote, "source_ids": ["S1"]}])
+    assert rec["rent_benchmarks"] == []
+    assert rec["sale_sqm_benchmarks"][0]["amount"] == 23462
+
+    emniyet = {"name": "Emniyet", "district": "Dinar", "city": "Afyonkarahisar"}
+    news_src = {"S2": {"id": "S2", "title": "Ziyaret", "url": "https://example.org/haber"}}
+    false_quote = "Dinar İlçe Emniyet Müdürü makamında ziyaret edildi."
+    nf = [Finding(category="safety_news", text=false_quote, evidence_quote=false_quote, source_ids=["S2"], details={"published_date": "2026-11-10"})]
+    rec_emniyet = grounded_record(emniyet, "2026-11-20", nf, news_src, [{"text": false_quote, "source_ids": ["S2"]}])
+    assert rec_emniyet["news"] == []

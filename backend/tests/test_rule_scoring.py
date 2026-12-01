@@ -6,9 +6,12 @@ from app.services import rule_scoring as rules
 def test_kotekli_uses_the_detailed_research_and_existing_rubric():
     record = rules.matched_record({"name": "Kötekli", "district": "Menteşe", "city": "Muğla"})
     result = rules.calculate(record)
-    assert result["scores"] == {"rent_cost": 18, "transportation": 35, "social_life": 53,
-                                "safety_news": 44, "earthquake_hazard": 23}
+    assert result["scores"] == {"rent_cost": 48, "transportation": 35, "social_life": 62,
+                                "safety_news": 50, "earthquake_hazard": 23}
     assert result["social_diversity"]["monoculture_warning"] is not None
+    # Profile adjustments differentiate students > professionals > families in a student town
+    adj = result["profile_adjustments"]
+    assert adj["students"] > adj["professionals"] > adj["families"]
     assert len(record["venues"]) == 44 and len(record["routes"]) == 4
     assert result["counts"] == {"rents": 8, "venues": 40, "routes": 3, "news": 8}
     assert rules.matched_record({"name": "Kötekli", "district": "Başka İlçe", "city": "Muğla"}) is None
@@ -17,12 +20,18 @@ def test_kotekli_uses_the_detailed_research_and_existing_rubric():
 def test_unknown_is_never_neutral_fifty_and_true_zero_survives():
     result = rules.calculate({"asOf": "2026-11-07"})
     assert all(value is None for value in result["scores"].values())
-    record = {"asOf": "2026-11-07", "rents": [
+    # Above reference rent (40k vs 22k ref) scales smoothly above zero rather than cliffing to 0
+    moderate_high = {"asOf": "2026-11-07", "rents": [
         {"rooms": "1+1", "date": "2026-11-01", "eligible": True, "amount": 40000,
          "sources": [{"url": "https://example.org/listing"}]}]}
-    assert rules.calculate(record)["scores"]["rent_cost"] == 0
-    record["rents"][0]["date"] = "2025-01-01"
-    assert rules.calculate(record)["scores"]["rent_cost"] is None
+    assert rules.calculate(moderate_high)["scores"]["rent_cost"] == 23
+    # Extreme luxury rent (>= 4x reference) still reaches true 0
+    extreme = {"asOf": "2026-11-07", "rents": [
+        {"rooms": "1+1", "date": "2026-11-01", "eligible": True, "amount": 90000,
+         "sources": [{"url": "https://example.org/listing"}]}]}
+    assert rules.calculate(extreme)["scores"]["rent_cost"] == 0
+    extreme["rents"][0]["date"] = "2025-01-01"
+    assert rules.calculate(extreme)["scores"]["rent_cost"] is None
 
 
 def test_extra_coverage_of_the_same_incident_does_not_multiply_its_effect():
@@ -30,7 +39,14 @@ def test_extra_coverage_of_the_same_incident_does_not_multiply_its_effect():
              "sources": [{"url": "https://example.org/news"}]}
     one = rules.calculate({"asOf": "2026-11-07", "news": [event]})
     many = rules.calculate({"asOf": "2026-11-07", "news": [deepcopy(event) for _ in range(10)]})
-    assert one["scores"]["safety_news"] == many["scores"]["safety_news"] == 50
+    assert one["scores"]["safety_news"] == many["scores"]["safety_news"] == 53
+    # Calm neighborhood with news_checked=True and 0 incidents gets calm baseline instead of None
+    calm = rules.calculate({"asOf": "2026-11-07", "news": [], "news_checked": True})
+    assert calm["scores"]["safety_news"] == 78
+    # Checked geography with 0 venues gets weak social score (15) instead of None
+    sparse = rules.calculate({"asOf": "2026-11-07", "venues": [], "geography_checked": True})
+    assert sparse["scores"]["social_life"] == 15
+    assert sparse["scores"]["transportation"] == 18
 
 
 def test_social_life_scores_verified_venues_and_keeps_empty_as_none():
@@ -85,7 +101,7 @@ def test_comma_formatted_multicity_rental_listing_is_scored():
     }
     record = rules.record_for(evidence)
     assert record["rents"][0]["amount"] == 13500
-    assert rules.calculate(record)["scores"]["rent_cost"] == 53
+    assert rules.calculate(record)["scores"]["rent_cost"] == 77
 
 
 def test_missing_timetable_is_not_interpreted_as_zero_transport_service():

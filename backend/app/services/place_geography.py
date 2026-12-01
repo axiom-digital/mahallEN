@@ -24,7 +24,7 @@ ALLOWED_VENUE_TYPES = {
     "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub", "live_music",
     "bakery", "fitness_centre", "sports_centre", "supermarket", "convenience",
     "marketplace", "park", "playground", "community_centre", "arts_centre",
-    "cinema", "theatre", "library",
+    "cinema", "theatre", "library", "pharmacy", "school", "clinic", "doctors",
 }
 PHOTON_TAG_QUERIES = [
     ("kafe", "amenity:cafe"),
@@ -37,6 +37,9 @@ PHOTON_TAG_QUERIES = [
     ("kültür", "amenity:community_centre"),
     ("sanat", "amenity:arts_centre"),
     ("fırın", "shop:bakery"),
+    ("eczane", "amenity:pharmacy"),
+    ("okul", "amenity:school"),
+    ("sağlık", "amenity:clinic"),
 ]
 PHOTON_FALLBACK_QUERIES = [
     ("a", "amenity:cafe"),
@@ -80,12 +83,63 @@ def hazard_for(lat, lon):
         "gridPoint": {"lat": nearest[0], "lon": nearest[1]}, "method": "nearest published grid point; no interpolation"}
 
 
+def _nominatim_point(query, target, allow_district_only=False):
+    from app.services.place_service import normalize
+    response = httpx.get(
+        "https://nominatim.openstreetmap.org/search",
+        params={"q": query, "countrycodes": "tr", "format": "jsonv2", "addressdetails": 1, "limit": 6},
+        headers={"User-Agent": "MahallEN/1.0 (+https://github.com/axiom-digital/mahallEN)"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    want_city = normalize(target["city"])
+    want_dist = normalize(target["district"])
+    want_name = normalize(target["name"])
+    for cand in response.json():
+        addr = cand.get("address", {})
+        if addr.get("country_code") != "tr":
+            continue
+        city = normalize(addr.get("province") or addr.get("state") or "")
+        dist = normalize(addr.get("town") or addr.get("city_district") or addr.get("county") or addr.get("municipality") or cand.get("name") or "")
+        if want_city not in city and city not in want_city:
+            continue
+        if want_dist not in dist and dist not in want_dist:
+            continue
+        lat, lon = float(cand["lat"]), float(cand["lon"])
+        if not (math.isfinite(lat) and math.isfinite(lon)):
+            continue
+        cname = normalize(cand.get("name") or "")
+        kind = cand.get("addresstype") or ""
+        residential_kinds = {"suburb", "neighbourhood", "quarter", "residential", "village", "hamlet"}
+        if not allow_district_only and kind in residential_kinds and want_name in cname:
+            return {
+                "lat": lat,
+                "lon": lon,
+                "osm_type": cand.get("osm_type"),
+                "osm_id": cand.get("osm_id"),
+                "label": cand.get("display_name"),
+                "attribution": "© OpenStreetMap contributors",
+            }
+        if allow_district_only and kind in {"town", "city_district", "county", "municipality", "city", "suburb"}:
+            return {
+                "lat": lat,
+                "lon": lon,
+                "osm_type": cand.get("osm_type"),
+                "osm_id": cand.get("osm_id"),
+                "label": cand.get("display_name"),
+                "attribution": "© OpenStreetMap contributors",
+            }
+    return None
+
+
 def resolve_point(target):
     if target.get("location"):
         return target["location"]
     matches = [row for row in lookup_neighborhoods(", ".join(target[k] for k in ("name", "district", "city")))
         if place_id(row) == place_id(target)]
-    return matches[0]["location"] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return matches[0]["location"]
+    return _nominatim_point(", ".join(target[k] for k in ("name", "district", "city")), target, allow_district_only=False)
 
 
 def _parse_overpass_elements(elements, point, scope):
@@ -112,6 +166,7 @@ def _osm_map_data(point):
     allowed_am = {
         "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub",
         "cinema", "theatre", "library", "community_centre", "arts_centre",
+        "pharmacy", "school", "clinic", "doctors",
     }
     allowed_le = {"park", "sports_centre", "fitness_centre", "playground"}
     allowed_sh = {"supermarket", "convenience", "bakery"}
@@ -247,7 +302,7 @@ def _osm_map_data(point):
                 "code": code[:16],
                 "route": title[:140],
                 "localEvidence": f"{operator + ' ' if operator else ''}{mode_tr} hattı ({from_to or title}); OpenStreetMap rota kaydı mahalle çevresinde doğrulandı.",
-                "officialHeadingVerified": True,
+                "mapRouteVerified": True,
                 "sources": [{"id": f"osm:rel:{rel_id}", "publisher": f"OpenStreetMap · {operator}" if operator else "OpenStreetMap · ODbL-1.0", "url": f"https://www.openstreetmap.org/relation/{rel_id}"}],
             }))
         route_candidates.sort(key=lambda item: (item[0], item[1]))
@@ -418,6 +473,9 @@ def collect_geography(target):
     try:
         point = resolve_point(target)
         if not point:
+            district_point = _nominatim_point(f"{target['district']}, {target['city']}", target, allow_district_only=True)
+            if district_point:
+                result["hazard"] = hazard_for(district_point["lat"], district_point["lon"])
             return result
         result["location"] = point
         result["hazard"] = hazard_for(point["lat"], point["lon"])
@@ -425,6 +483,7 @@ def collect_geography(target):
             venues, routes = osm_geography(target, point)
             result["venues"] = venues
             result["routes"] = routes
+            result["geography_checked"] = True
         except (httpx.HTTPError, ValueError, ET.ParseError):
             pass  # Unavailable geography never becomes a zero-facility claim.
     except (httpx.HTTPError, ValueError, ET.ParseError):
@@ -434,6 +493,8 @@ def collect_geography(target):
 
 def enrich_report(report, geography):
     record = report["research_record"]
+    if geography.get("geography_checked"):
+        record["geography_checked"] = True
     if geography.get("location"):
         report["place"]["location"] = geography["location"]
     if geography.get("hazard"):

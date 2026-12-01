@@ -45,6 +45,35 @@ def neighborhood_directory():
     return result
 
 
+@lru_cache(maxsize=1)
+def _population_index():
+    directory = ROOT / "data/place_directory"
+    if not directory.exists():
+        return {}
+    provinces = {p["id"]: p["name"] for p in json.loads((directory / "provinces.json").read_text(encoding="utf-8"))}
+    districts = {d["id"]: d["name"] for d in json.loads((directory / "districts.json").read_text(encoding="utf-8"))}
+    rows = json.loads(gzip.decompress((directory / "neighborhoods.json.gz").read_bytes()))
+    index = {}
+    for row in rows:
+        prov = provinces.get(row["province_id"])
+        dist = districts.get(row["district_id"])
+        pop = row.get("population")
+        if prov and dist and isinstance(pop, int) and pop > 0:
+            key = (normalize(prov), normalize(dist), normalize(name_only(row["name"])))
+            index[key] = pop
+    return index
+
+
+def neighborhood_population(target):
+    """Official TÜİK ADNKS neighborhood population from local directory, if available."""
+    if not target or not all(target.get(k) for k in ("city", "district", "name")):
+        return None
+    if isinstance(target.get("population"), int) and target["population"] > 0:
+        return target["population"]
+    key = (normalize(target["city"]), normalize(target["district"]), normalize(name_only(target["name"])))
+    return _population_index().get(key)
+
+
 def suggest_neighborhoods(query, limit=10):
     words = [w for w in normalize(query).split() if w not in {"mahallesi", "mah"}]
     if not words:
@@ -93,8 +122,10 @@ def cached_available(db, identity):
 def public_place(db, row):
     available = cached_available(db, row.id)
     cached = db.query(ReportCache).filter_by(slug="place:" + row.id).first() if available else None
-    from app.services.place_assessment import with_score_summary
-    assessment = with_score_summary(cached.report_data).get("assessment", {}) if cached else {}
+    from app.services.place_assessment import SCORE_SUMMARY_VERSION, with_score_summary
+    assessment = cached.report_data.get("assessment", {}) if cached else {}
+    if cached and assessment.get("score_summary_version") != SCORE_SUMMARY_VERSION:
+        assessment = with_score_summary(cached.report_data).get("assessment", {})
     profiles = assessment.get("profile_scores", {})
     return {"id": row.id, **{k: row.target[k] for k in ("name", "district", "city")},
             "label": f"{row.target['name']} / {row.target['district']} / {row.target['city']}",

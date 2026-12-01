@@ -1,11 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUp, ArrowUpRight, MessageSquareText, X } from 'lucide-react';
-import { askReport } from '../services/api';
+import { askReport } from '../services/places';
 import './report-chat.css';
 
 const suggestedQuestions = [
-  ['Kira', 'Tarihli 1+1 kira örnekleri ne kadar?'],
-  ['Ulaşım', 'Raporda bu mahalle için hangi otobüs hatları var?'],
+  ['Kiram ne tutar?', 'Burada bir ev için ne kadar kira ayırmalıyım?'],
+  ['İşe gidip gelmek', 'İşe gidip gelirken ulaşımda neye dikkat edeyim?'],
   ['Sosyal yaşam', 'Raporda hangi kafe ve yemek seçenekleri var?'],
   ['Güvenlik', 'Raporda güvenlikle ilgili hangi yerel gelişmeler var?'],
 ];
@@ -96,7 +96,7 @@ export default function ReportChat({ slug, name }) {
             </header>
             <div className="report-chat-log" ref={conversation} role="log" aria-label="Rapor sohbeti">
               <div className="report-chat-answer">
-                <p>Selam! Ne hakkında konuşalım?</p>
+                <p>{name} için ev mi bakıyorsun? Aklındaki kirayı ya da her gün nereye gideceğini söyle, birlikte bakalım.</p>
               </div>
               {turns.map((turn, index) => (
                 <React.Fragment key={index}>

@@ -48,8 +48,12 @@ export function ScoreBarChart({
   const items = extractCategoryScores(scores);
 
   return (
-    <div className="space-y-3" role="list" aria-label="Kategori puan grafikleri (0-100)">
-      {items.map((item) => {
+    <div
+      className="divide-y divide-[#d5d6ca] border border-[#c6c7ba] bg-[#f8f7ef]"
+      role="list"
+      aria-label="Kategori puan grafikleri (0-100)"
+    >
+      {items.map((item, idx) => {
         const isAvailable = item.value !== null;
         const colors = getScoreToneColors(item.value);
         const meta = categoryMeta?.[item.key];
@@ -60,15 +64,18 @@ export function ScoreBarChart({
             key={item.key}
             type={onSelectCategory ? 'button' : undefined}
             onClick={onSelectCategory ? () => onSelectCategory(item.evidenceKey) : undefined}
-            className={`group flex w-full flex-col gap-1.5 rounded-xl border border-transparent px-3 py-2 text-left transition ${
-              onSelectCategory ? 'hover:border-slate-200 hover:bg-slate-50/90' : ''
+            className={`group flex w-full flex-col gap-2 px-3.5 py-3 text-left transition ${
+              onSelectCategory ? 'hover:bg-[#ecebe0]' : ''
             }`}
             role="listitem"
             data-testid={`${idPrefix}-row-${item.key}`}
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-slate-800 group-hover:text-slate-950">
+                <span className="font-mono text-[10.5px] font-semibold text-[#686b5f]">
+                  0{idx + 1}
+                </span>
+                <span className="text-sm font-semibold text-[#20221e]">
                   {item.label}
                 </span>
                 {meta && (
@@ -82,8 +89,8 @@ export function ScoreBarChart({
               </div>
 
               <span
-                className={`font-mono text-sm font-semibold tabular-nums ${
-                  isAvailable ? 'text-slate-900' : 'text-slate-400'
+                className={`font-mono text-sm font-bold tabular-nums ${
+                  isAvailable ? 'text-[#20221e]' : 'text-[#8c8f82]'
                 }`}
                 data-testid={`${idPrefix}-score-${item.key}`}
                 title={
@@ -98,7 +105,11 @@ export function ScoreBarChart({
 
             {isAvailable ? (
               <div
-                className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100"
+                className="relative h-2.5 w-full overflow-hidden rounded-[1px] bg-[#dedfd2]"
+                style={{
+                  maskImage: 'repeating-linear-gradient(to right, black 0 6px, transparent 6px 8px)',
+                  WebkitMaskImage: 'repeating-linear-gradient(to right, black 0 6px, transparent 6px 8px)',
+                }}
                 role="progressbar"
                 aria-label={`${item.label} puanı`}
                 aria-valuenow={item.value}
@@ -106,13 +117,13 @@ export function ScoreBarChart({
                 aria-valuemax={100}
               >
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${colors.bar}`}
+                  className={`h-full transition-all duration-500 ${colors.bar}`}
                   style={{ width: item.value === 0 ? '4px' : `${item.value}%` }}
                 />
               </div>
             ) : (
               <div
-                className="flex h-2 w-full items-center rounded-full border border-dashed border-slate-200 bg-slate-50"
+                className="flex h-2.5 w-full items-center rounded-[1px] border border-dashed border-[#b5b5a8] bg-[#efeee4]"
                 aria-label={`${item.label}: sayısal puan verisi henüz mevcut değil`}
               >
                 <span className="sr-only">Yeterli veri yok</span>

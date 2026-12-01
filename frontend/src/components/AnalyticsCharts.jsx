@@ -13,41 +13,41 @@ export function getScoreToneColors(score) {
   const valid = normalizeScoreValue(score);
   if (valid === null) {
     return {
-      stroke: '#cbd5e1',
-      bar: 'bg-slate-200',
-      badge: 'border-slate-200 bg-slate-100 text-slate-600',
-      text: 'text-slate-500',
+      stroke: '#b5b6a8',
+      bar: 'bg-[#b5b6a8]',
+      badge: 'border-[#b5b5a8] bg-[#ecebe0] text-[#55594d]',
+      text: 'text-[#55594d]',
     };
   }
-  if (valid >= 75) {
+  if (valid >= 70) {
     return {
-      stroke: '#059669',
-      bar: 'bg-emerald-600',
-      badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-      text: 'text-emerald-700',
+      stroke: '#2e523c',
+      bar: 'bg-[#2e523c]',
+      badge: 'border-[#9fb3a4] bg-[#e9f0ea] text-[#23392e]',
+      text: 'text-[#23392e]',
     };
   }
   if (valid >= 50) {
     return {
-      stroke: '#2563eb',
-      bar: 'bg-blue-600',
-      badge: 'border-blue-200 bg-blue-50 text-blue-700',
-      text: 'text-blue-700',
+      stroke: '#3d4538',
+      bar: 'bg-[#3d4538]',
+      badge: 'border-[#b5b5a8] bg-[#f4f2ea] text-[#20221e]',
+      text: 'text-[#20221e]',
     };
   }
   if (valid >= 35) {
     return {
-      stroke: '#d97706',
-      bar: 'bg-amber-500',
-      badge: 'border-amber-200 bg-amber-50 text-amber-800',
-      text: 'text-amber-700',
+      stroke: '#d46528',
+      bar: 'bg-[#d46528]',
+      badge: 'border-[#d6b898] bg-[#f8efe3] text-[#7a3714]',
+      text: 'text-[#7a3714]',
     };
   }
   return {
-    stroke: '#dc2626',
-    bar: 'bg-rose-600',
-    badge: 'border-rose-200 bg-rose-50 text-rose-700',
-    text: 'text-rose-700',
+    stroke: '#b83d1e',
+    bar: 'bg-[#b83d1e]',
+    badge: 'border-[#d9a89a] bg-[#faece8] text-[#852712]',
+    text: 'text-[#852712]',
   };
 }
 
@@ -143,15 +143,15 @@ export function ConfidencePill({ meta, categoryKey, rentMode, testId, compact = 
   const level = meta.confidence || 'low';
   const toneClass =
     level === 'high'
-      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      ? 'border-[#9fb3a4] bg-[#e9f0ea] text-[#23392e]'
       : level === 'medium'
-        ? 'border-amber-200 bg-amber-50 text-amber-800'
-        : 'border-rose-200 bg-rose-50 text-rose-700';
+        ? 'border-[#b5b5a8] bg-[#ecebe0] text-[#3e4238]'
+        : 'border-[#d6b898] bg-[#f6ece0] text-[#7a3714]';
 
   return (
     <span
       data-testid={testId}
-      className={`inline-flex w-fit items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight ${toneClass}`}
+      className={`inline-flex w-fit items-center rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider leading-tight ${toneClass}`}
     >
       {label}
     </span>
@@ -228,9 +228,9 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             <polygon
               key={ring}
               points={pts}
-              fill={ring === 100 ? '#f8fafc' : 'none'}
-              fillOpacity={ring === 100 ? 0.65 : 0}
-              stroke="#e2e8f0"
+              fill={ring === 100 ? '#f4f2ea' : 'none'}
+              fillOpacity={ring === 100 ? 0.7 : 0}
+              stroke="#c6c7ba"
               strokeWidth={1}
             />
           );
@@ -246,7 +246,7 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
               y1={cy}
               x2={outer.x}
               y2={outer.y}
-              stroke="#e2e8f0"
+              stroke="#c6c7ba"
               strokeWidth={1}
             />
           );
@@ -257,19 +257,19 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             key={`tick-${ring}`}
             x={cx + 4}
             y={cy - (maxR * ring) / 100 + 3}
-            className="fill-slate-400 font-mono text-[9px]"
+            className="fill-[#7c7f72] font-mono text-[9px]"
           >
             {ring}
           </text>
         ))}
 
-        {/* Secondary polygon (Cobalt) */}
+        {/* Secondary polygon (Terracotta) */}
         {sShape.polygonPoints && (
           <polygon
             points={sShape.polygonPoints}
-            fill="#2563eb"
+            fill="#cb4821"
             fillOpacity={0.14}
-            stroke="#2563eb"
+            stroke="#cb4821"
             strokeWidth={2}
             strokeLinejoin="round"
           />
@@ -280,18 +280,18 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             y1={sShape.validVertices[0].y}
             x2={sShape.validVertices[1].x}
             y2={sShape.validVertices[1].y}
-            stroke="#2563eb"
+            stroke="#cb4821"
             strokeWidth={2}
           />
         )}
 
-        {/* Primary polygon (Emerald) */}
+        {/* Primary polygon (Station Forest) */}
         {pShape.polygonPoints && (
           <polygon
             points={pShape.polygonPoints}
-            fill="#059669"
+            fill="#2e523c"
             fillOpacity={0.18}
-            stroke="#059669"
+            stroke="#2e523c"
             strokeWidth={2}
             strokeLinejoin="round"
           />
@@ -302,7 +302,7 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             y1={pShape.validVertices[0].y}
             x2={pShape.validVertices[1].x}
             y2={pShape.validVertices[1].y}
-            stroke="#059669"
+            stroke="#2e523c"
             strokeWidth={2}
           />
         )}
@@ -314,8 +314,8 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             cx={v.x}
             cy={v.y}
             r={4}
-            fill="#2563eb"
-            stroke="#ffffff"
+            fill="#cb4821"
+            stroke="#fbfaf2"
             strokeWidth={1.5}
           />
         ))}
@@ -325,8 +325,8 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
             cx={v.x}
             cy={v.y}
             r={4}
-            fill="#059669"
-            stroke="#ffffff"
+            fill="#2e523c"
+            stroke="#fbfaf2"
             strokeWidth={1.5}
           />
         ))}
@@ -343,7 +343,7 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
                 x={labelPt.x}
                 y={labelPt.y - 4}
                 textAnchor={textAnchor}
-                className="fill-slate-700 text-[11px] font-medium"
+                className="fill-[#20221e] font-mono text-[10.5px] font-semibold uppercase"
               >
                 {SHORT_RADAR_LABELS[axis.key] || axis.label}
               </text>
@@ -351,15 +351,15 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
                 x={labelPt.x}
                 y={labelPt.y + 11}
                 textAnchor={textAnchor}
-                className="font-mono text-[11px] font-semibold tabular-nums"
+                className="font-mono text-[11px] font-bold tabular-nums"
               >
-                <tspan fill={axis.value !== null ? '#059669' : '#94a3b8'}>
+                <tspan fill={axis.value !== null ? '#2e523c' : '#8c8f82'}>
                   {axis.value !== null ? axis.value : '—'}
                 </tspan>
                 {secondary && (
                   <>
-                    <tspan fill="#cbd5e1"> / </tspan>
-                    <tspan fill={secVal !== null ? '#2563eb' : '#94a3b8'}>
+                    <tspan fill="#b5b5a8"> / </tspan>
+                    <tspan fill={secVal !== null ? '#cb4821' : '#8c8f82'}>
                       {secVal !== null ? secVal : '—'}
                     </tspan>
                   </>
@@ -371,21 +371,21 @@ export function RadarComparisonChart({ primary, secondary = null, size = 300 }) 
       </svg>
 
       {/* Legend + honest null-axis note */}
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-4 text-xs text-slate-600">
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-4 font-mono text-[11px] text-[#55594d]">
         {primary?.label && (
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#20221e]">
+            <span className="h-2.5 w-2.5 bg-[#2e523c]" aria-hidden="true" />
             {primary.label}
           </span>
         )}
         {secondary?.label && (
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-            <span className="h-2.5 w-2.5 rounded-full bg-blue-600" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#20221e]">
+            <span className="h-2.5 w-2.5 bg-[#cb4821]" aria-hidden="true" />
             {secondary.label}
           </span>
         )}
         {anyMissing && (
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[10.5px] text-[#66695d]">
             Eksik (—) eksenler grafiğe 0 olarak eklenmez.
           </span>
         )}
@@ -413,46 +413,52 @@ export function RentRangeBar({ min, median, max, userBudget = null }) {
   const fmt = (val) => `${Number(val).toLocaleString('tr-TR')} TL`;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-      <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
-        <span>Fiyat aralığı dağılımı</span>
-        <span className="font-mono tabular-nums">
+    <div className="rounded-[3px] border border-[#b5b5a8] bg-[#fbfaf2] p-4">
+      <div className="mb-2 flex items-center justify-between font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#55594d]">
+        <span>FİYAT ARALIĞI CETVELİ</span>
+        <span className="tabular-nums text-[#20221e]">
           {min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`}
         </span>
       </div>
 
-      <div className="relative my-4 h-3 w-full rounded-full bg-slate-200/80">
+      <div
+        className="relative my-4 h-3.5 w-full rounded-[2px] border border-[#b5b5a8] bg-[#e6e5d8]"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(to right, rgba(32,34,30,0.14) 0 1px, transparent 1px 10%)',
+        }}
+      >
         <div
-          className="absolute top-0 h-3 rounded-full bg-emerald-200 border border-emerald-400"
+          className="absolute top-0 bottom-0 bg-[#23392e]/85"
           style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
         />
         {medianPct !== null && (
           <div
-            className="absolute -top-1 h-5 w-1 -translate-x-1/2 rounded-full bg-emerald-700"
+            className="absolute -top-1.5 h-6 w-1 -translate-x-1/2 bg-[#fd642d] shadow-sm"
             style={{ left: `${medianPct}%` }}
             title={`Medyan: ${fmt(median)}`}
           />
         )}
         {budgetPct !== null && (
           <div
-            className="absolute -top-1.5 h-6 w-1.5 -translate-x-1/2 rounded-full border border-white bg-blue-600 shadow-sm"
+            className="absolute -top-1.5 h-6 w-1.5 -translate-x-1/2 border border-[#f4f2ea] bg-[#20221e]"
             style={{ left: `${budgetPct}%` }}
             title={`Bütçen: ${fmt(userBudget)}`}
           />
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#4c5044]">
         {medianPct !== null && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1 rounded-full bg-emerald-700" />
-            Medyan: <strong className="font-mono tabular-nums text-slate-900">{fmt(median)}</strong>
+            <span className="h-2.5 w-1.5 bg-[#fd642d]" />
+            MEDYAN: <strong className="tabular-nums text-[#20221e]">{fmt(median)}</strong>
           </span>
         )}
         {budgetPct !== null && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-1.5 rounded-full bg-blue-600" />
-            Bütçen: <strong className="font-mono tabular-nums text-blue-700">{fmt(userBudget)}</strong>
+            <span className="h-2.5 w-1.5 bg-[#20221e]" />
+            BÜTÇEN: <strong className="tabular-nums text-[#20221e]">{fmt(userBudget)}</strong>
           </span>
         )}
       </div>
@@ -466,42 +472,42 @@ export function PgaHazardGauge({ pgaValue }) {
   const pct = Math.max(2, Math.min(98, (pgaValue / maxScale) * 100));
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+    <div className="rounded-[3px] border border-[#b5b5a8] bg-[#f4f2ea] p-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
-            Modellenen Pik Yer İvmesi (PGA)
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#55594d]">
+            MODELLENEN PİK YER İVMESİ (PGA)
           </span>
           <div className="mt-1 flex items-baseline gap-2">
-            <strong className="font-mono text-2xl font-semibold tabular-nums text-slate-900">
+            <strong className="font-mono text-2xl font-bold tabular-nums text-[#20221e]">
               {pgaValue} g
             </strong>
-            <span className="text-xs text-slate-500">50 yılda %10 aşılma olasılığı</span>
+            <span className="font-mono text-[10.5px] text-[#55594d]">50 YILDA %10 AŞILMA</span>
           </div>
         </div>
-        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-          Akademik grid noktası
+        <span className="rounded-[2px] border border-[#b5b5a8] bg-[#fbfaf2] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#4a4e40]">
+          AKADEMİK GRİD
         </span>
       </div>
 
       <div className="relative mt-4">
         <div
-          className="h-2.5 w-full rounded-full"
+          className="h-2.5 w-full rounded-[1px]"
           style={{
-            background: 'linear-gradient(90deg, #10b981 0%, #f59e0b 45%, #ef4444 85%, #991b1b 100%)',
+            background: 'linear-gradient(90deg, #3b6047 0%, #c98a2c 45%, #cb4821 80%, #7d2313 100%)',
           }}
         />
         <div
-          className="absolute -top-1.5 h-5 w-2 -translate-x-1/2 rounded-full border-2 border-white bg-slate-900 shadow"
+          className="absolute -top-1.5 h-5 w-1.5 -translate-x-1/2 border border-[#fbfaf2] bg-[#171a16]"
           style={{ left: `${pct}%` }}
         />
       </div>
 
-      <div className="mt-2 flex justify-between font-mono text-[10px] text-slate-500">
-        <span>0.0 g (Düşük)</span>
+      <div className="mt-2 flex justify-between font-mono text-[10px] text-[#55594d]">
+        <span>0.0 g (DÜŞÜK)</span>
         <span>0.2 g</span>
         <span>0.4 g</span>
-        <span>0.6 g+ (Çok yüksek)</span>
+        <span>0.6 g+ (YÜKSEK)</span>
       </div>
     </div>
   );

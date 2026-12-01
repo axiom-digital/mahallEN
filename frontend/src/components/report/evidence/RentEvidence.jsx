@@ -19,44 +19,57 @@ export default function RentEvidence({
     <>
       {roomGroups.length > 0 && (
         <>
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Konut tipi"
-          >
-            {roomGroups.map((group) => (
-              <button
-                type="button"
-                key={group.rooms}
-                onClick={() => setRoom(group.rooms)}
-                className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-medium transition ${
-                  roomGroup?.rooms === group.rooms
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {group.rooms}
-              </button>
-            ))}
+          {/* Mechanical Room-Type Selector Keys */}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Konut tipi">
+            {roomGroups.map((group) => {
+              const active = roomGroup?.rooms === group.rooms;
+              return (
+                <button
+                  type="button"
+                  key={group.rooms}
+                  onClick={() => setRoom(group.rooms)}
+                  className={`inline-flex items-center gap-1.5 rounded-[2px] border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+                    active
+                      ? 'border-[#20221e] bg-[#20221e] text-[#f4f2ea]'
+                      : 'border-[#96988a] bg-[#fbfaf2] text-[#20221e] hover:bg-[#e7e8dc]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      active ? 'bg-[#fd642d]' : 'bg-[#b5b6a8]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{group.rooms}</span>
+                </button>
+              );
+            })}
           </div>
 
+          {/* Hairline Telemetry Summary */}
           {roomGroup.sample_count > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="text-[11px] text-slate-500">İlan medyanı</span>
-                <strong className="mt-1 block font-mono text-sm font-semibold tabular-nums text-slate-900">
+            <div className="grid grid-cols-3 border-t border-l border-[#b5b5a8]">
+              <div className="border-r border-b border-[#b5b5a8] bg-[#fbfaf2] p-3">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#66695d]">
+                  İLAN MEDYANI
+                </span>
+                <strong className="mt-1 block font-mono text-sm font-bold tabular-nums text-[#20221e]">
                   {currency(roomGroup.median)}
                 </strong>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="text-[11px] text-slate-500">Karşılaştırılabilir</span>
-                <strong className="mt-1 block font-mono text-sm font-semibold tabular-nums text-slate-900">
-                  {roomGroup.sample_count} örnek
+              <div className="border-r border-b border-[#b5b5a8] bg-[#fbfaf2] p-3">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#66695d]">
+                  ÖRNEKLEM
+                </span>
+                <strong className="mt-1 block font-mono text-sm font-bold tabular-nums text-[#20221e]">
+                  {roomGroup.sample_count} İLAN
                 </strong>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="text-[11px] text-slate-500">Fiyat aralığı</span>
-                <strong className="mt-1 block font-mono text-xs font-semibold tabular-nums text-slate-900">
+              <div className="border-r border-b border-[#b5b5a8] bg-[#fbfaf2] p-3">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#66695d]">
+                  ARALIK
+                </span>
+                <strong className="mt-1 block font-mono text-xs font-bold tabular-nums text-[#20221e]">
                   {roomGroup.min === roomGroup.max
                     ? currency(roomGroup.min)
                     : `${currency(roomGroup.min)} – ${currency(roomGroup.max)}`}
@@ -64,14 +77,13 @@ export default function RentEvidence({
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <h4 className="text-sm font-semibold text-slate-900">
-                {roomGroup.rooms} · {roomGroup.listings.length} kaynaklı ilan
+            <div className="rounded-[3px] border border-[#b5b5a8] border-l-4 border-l-[#20221e] bg-[#fbfaf2] p-4">
+              <h4 className="font-mono text-xs font-bold uppercase tracking-wider text-[#20221e]">
+                {roomGroup.rooms} // {roomGroup.listings.length} KAYNAKLI İLAN
               </h4>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                İstenen bedelleri ve ilan tarihlerini aşağıda inceleyebilirsin. 1+1
-                dışında kalan oda tipleri puanlamada standart katsayıyla 1+1
-                eşdeğerine normalize edilir.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4a4e40]">
+                İstenen bedelleri ve ilan tarihlerini aşağıda inceleyebilirsin. 1+1 dışında kalan
+                oda tipleri puanlamada standart katsayıyla 1+1 eşdeğerine normalize edilir.
               </p>
             </div>
           )}
@@ -85,25 +97,26 @@ export default function RentEvidence({
             />
           )}
 
-          {/* Personal Monthly Budget Check (uses scoring.mjs formula) */}
+          {/* TE Personal Budget Simulator Module */}
           {activeRoomMedian != null && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-[3px] border border-[#9e9f91] bg-[#ecebe0] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <span className="text-xs font-semibold text-slate-900">
-                    Aylık kira bütçene göre uyum
+                  <span className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#20221e]">
+                    BÜTÇE SİMÜLATÖRÜ // KİŞİSEL UYUM
                   </span>
-                  <p className="text-[11px] text-slate-600">
-                    {roomGroup.rooms} medyanı ({currency(activeRoomMedian)}) ile kişisel bütçeni karşılaştır.
+                  <p className="mt-0.5 text-xs text-[#4c5044]">
+                    {roomGroup.rooms} medyanı ({currency(activeRoomMedian)}) ile aylık bütçeni
+                    karşılaştır.
                   </p>
                 </div>
-                <span className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[10px] font-medium text-blue-700">
-                  Kişisel tahmin · backend puanını değiştirmez
+                <span className="rounded-[2px] border border-[#b5b5a8] bg-[#f8f7ef] px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#55594d]">
+                  YEREL HESAP · PUANI DEĞİŞTİRMEZ
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[180px]">
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                <div className="relative min-w-[180px] flex-1">
                   <input
                     type="number"
                     min="1000"
@@ -113,54 +126,53 @@ export default function RentEvidence({
                     onChange={(e) => setPersonalBudgetInput(e.target.value)}
                     placeholder="Aylık bütçen (örn. 25000)"
                     aria-label="Aylık kira bütçen TL"
-                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-14 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                    className="w-full rounded-[2px] border border-[#8f9183] bg-[#fffef8] py-2 pl-3 pr-14 font-mono text-xs text-[#20221e] placeholder:font-sans placeholder:text-[#7c7f72] focus:border-[#20221e] focus:outline-none"
                   />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-500">
-                    TL/ay
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[10.5px] font-semibold text-[#55594d]">
+                    TL/AY
                   </span>
                 </div>
 
                 {personalFitScore !== null && (
-                  <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-1.5">
-                    <span className="text-xs text-slate-600">Bütçe uyumu:</span>
-                    <strong className="font-mono text-sm font-semibold tabular-nums text-blue-700">
-                      {personalFitScore}/100
+                  <div className="flex items-baseline gap-1.5 rounded-[2px] border border-[#2d312a] bg-[#171a16] px-3 py-1.5 font-mono text-[#f6f7ee]">
+                    <span className="text-[10px] uppercase tracking-wider text-[#989f90]">UYUM</span>
+                    <strong className="text-sm font-bold tabular-nums text-[#fd642d]">
+                      {personalFitScore}
                     </strong>
+                    <small className="text-[10px] text-[#8f9688]">/100</small>
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          <p className="text-xs leading-relaxed text-slate-500">
+          <p className="font-mono text-[11px] leading-relaxed text-[#55594d]">
             {assessment?.calculation?.rent_mode === 'strict_1+1'
-              ? 'İlanlardaki istenen bedeller; gerçekleşmiş kira veya mahalle ortalaması değildir. Maliyet puanında yalnız karşılaştırmaya uygun 1+1 örnekleri kullanılır.'
-              : '1+1 ilanı az olan mahallelerde farklı oda tipleri standart katsayılarla 1+1 eşdeğerine normalize edilir ve varsa piyasa kira endeksiyle birlikte medyan hesaplanır.'}
+              ? 'İlanlardaki istenen bedeller gerçekleşmiş kira değildir. Maliyet puanında karşılaştırmaya uygun 1+1 örnekleri baz alınır.'
+              : '1+1 ilanı az olan mahallelerde farklı oda tipleri standart katsayılarla 1+1 eşdeğerine normalize edilir ve varsa kira endeksiyle birlikte medyan hesaplanır.'}
           </p>
 
-          <div className="space-y-2.5">
+          {/* Listing Ledger Rows */}
+          <div className="divide-y divide-[#c6c7ba] border-y border-[#b5b5a8] bg-[#fbfaf2]">
             {roomGroup.listings.map((listing, i) => (
-              <article
-                key={i}
-                className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-card"
-              >
+              <article key={i} className="p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <strong className="font-mono text-sm font-semibold tabular-nums text-slate-900">
+                  <div className="flex flex-wrap items-baseline gap-2.5">
+                    <strong className="font-mono text-base font-bold tabular-nums text-[#20221e]">
                       {currency(listing.amount)}
                     </strong>
-                    <span className="ml-2 text-xs text-slate-500">
-                      {listing.rooms} · {listing.date || 'Tarih belirsiz'}
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#55594d]">
+                      {listing.rooms} · {listing.date || 'TARİH BELİRSİZ'}
                     </span>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
                       listing.comparable
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'border-[#23392e] bg-[#23392e] text-[#f4f2ea]'
+                        : 'border-[#b5b5a8] bg-[#ecebe0] text-[#4a4e40]'
                     }`}
                   >
-                    {listing.comparable ? 'Tarihli örnek' : 'Oda / endeks havuzunda'}
+                    {listing.comparable ? 'TARİHLİ ÖRNEK' : 'ODA / ENDEKS HAVUZU'}
                   </span>
                 </div>
                 <Sources item={listing} />
@@ -171,25 +183,23 @@ export default function RentEvidence({
       )}
 
       {briefing.rent_benchmarks?.length > 0 && (
-        <div className="border-t border-slate-200 pt-4">
-          <h4 className="mb-3 text-sm font-semibold text-slate-900">
-            Piyasa Kira Endeksi
+        <div className="border-t border-[#a8a99b] pt-4">
+          <h4 className="mb-3 font-mono text-xs font-bold uppercase tracking-wider text-[#20221e]">
+            PİYASA KİRA ENDEKSİ
           </h4>
           <div className="grid gap-3 sm:grid-cols-2">
             {briefing.rent_benchmarks.map((b, i) => (
               <article
                 key={i}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                className="rounded-[3px] border border-[#b5b5a8] bg-[#fbfaf2] p-3.5"
               >
-                <strong className="block font-mono text-sm font-semibold text-emerald-700">
+                <strong className="block font-mono text-base font-bold text-[#20221e]">
                   {b.label || currency(b.amount)}
                 </strong>
-                <span className="mt-0.5 block text-[11px] text-slate-500">
-                  {b.rooms || 'genel'} · {b.date || 'Güncel endeks'}
+                <span className="mt-0.5 block font-mono text-[10.5px] uppercase text-[#66695d]">
+                  {b.rooms || 'GENEL'} · {b.date || 'GÜNCEL ENDEKS'}
                 </span>
-                <p className="mt-2 text-xs leading-relaxed text-slate-700">
-                  {b.description}
-                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#2c3027]">{b.description}</p>
                 <Sources item={b} />
               </article>
             ))}

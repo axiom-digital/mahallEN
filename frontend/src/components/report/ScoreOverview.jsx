@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { RadarComparisonChart, RadialScoreRing } from '../AnalyticsCharts';
+import { RadarComparisonChart } from '../AnalyticsCharts';
 import { ScoreBarChart } from '../ScoreCard';
 
 export default function ScoreOverview({
@@ -11,94 +11,58 @@ export default function ScoreOverview({
   openCategory,
 }) {
   return (
-    <section className="grid gap-5 md:grid-cols-12" aria-label="Genel puan ve kategori özeti">
-      <aside
-        className="print-card flex flex-col items-center justify-between rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-card md:col-span-5 lg:col-span-4"
-        aria-label="Genel değerlendirme"
-      >
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-slate-500">
-          GENEL DEĞERLENDİRME
-        </span>
-
-        <div className="my-5">
-          <RadialScoreRing
-            score={report.scores.overall_livability}
-            size={148}
-            strokeWidth={11}
-            testId="overall-score"
-          />
+    <section
+      className="rounded-[3px] border border-[#b5b5a8] bg-[#fbfaf2]"
+      aria-label="Genel puan ve kategori özeti"
+    >
+      {/* Top TE Spec Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#b5b5a8] bg-[#ecebe0] px-4 py-3 sm:px-5">
+        <div>
+          <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#55594d]">
+            BEŞ BOYUT ÖLÇÜM CETVELİ // {assessment.coverage}/5 KAPSAMA
+          </span>
+          <h3 className="mt-0.5 text-base font-bold tracking-tight text-[#20221e]">
+            Kategori puanları ve güven kapsamı
+          </h3>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-slate-800">
-            {report.scores.overall_livability != null
-              ? `${assessment.coverage}/5 kategoriye dayanıyor`
-              : 'Genel puan için en az 2 kategoride kaynaklı puan gerekir.'}
-          </p>
-          {assessment.score_explanation && (
-            <p className="text-sm leading-relaxed text-slate-600">{assessment.score_explanation}</p>
-          )}
-          <a
-            href="#report-method"
-            onClick={(event) => {
-              event.preventDefault();
-              const method = document.getElementById('report-method');
-              if (method) {
-                method.open = true;
-                method.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
-            }}
-            className="no-print inline-flex items-center gap-1 text-xs font-medium text-blue-600 transition hover:text-blue-700"
-          >
-            <span>Puan nasıl hesaplandı?</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
+        <div
+          className="no-print inline-flex rounded-[2px] border border-[#96988a] bg-[#f8f7ef] p-0.5"
+          role="group"
+          aria-label="Grafik görünümü"
+        >
+          {[
+            ['bars', 'ÇUBUKLAR'],
+            ['radar', 'RADAR'],
+          ].map(([modeKey, label]) => {
+            const active = chartMode === modeKey;
+            return (
+              <button
+                key={modeKey}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setChartMode(modeKey)}
+                className={`inline-flex items-center gap-1.5 rounded-[2px] px-3 py-1 font-mono text-[11px] font-semibold transition ${
+                  active
+                    ? 'bg-[#20221e] text-[#f4f2ea]'
+                    : 'text-[#4c5044] hover:text-[#20221e]'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    active ? 'bg-[#fd642d]' : 'bg-[#b5b6a8]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
-      </aside>
+      </div>
 
-      <div className="print-card flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-card md:col-span-7 lg:col-span-8">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-slate-500">
-              BEŞ BOYUT ANALİZİ
-            </span>
-            <h2 className="mt-0.5 text-lg font-semibold text-slate-900">
-              Kategori puanları ve güven kapsamı
-            </h2>
-          </div>
-
-          <div
-            className="no-print inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-            role="group"
-            aria-label="Grafik görünümü"
-          >
-            <button
-              type="button"
-              aria-pressed={chartMode === 'bars'}
-              onClick={() => setChartMode('bars')}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                chartMode === 'bars'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Çubuklar
-            </button>
-            <button
-              type="button"
-              aria-pressed={chartMode === 'radar'}
-              onClick={() => setChartMode('radar')}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                chartMode === 'radar'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Radar
-            </button>
-          </div>
-        </div>
-
+      {/* Main Chart Body */}
+      <div className="p-4 sm:p-5">
         {chartMode === 'bars' ? (
           <ScoreBarChart
             scores={report.scores}
@@ -108,17 +72,36 @@ export default function ScoreOverview({
             idPrefix="report"
           />
         ) : (
-          <div className="py-1">
+          <div className="py-2">
             <RadarComparisonChart
               primary={{ label: report.name, scores: report.scores }}
-              size={250}
+              size={260}
             />
           </div>
         )}
+      </div>
 
-        <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
-          Eksik kategoriler sıfır (0) puan sayılmaz. Ayrıntılı kaynakları ve kanıtları görmek için herhangi bir başlığa tıkla.
+      {/* Footer Note + Method Jump */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#c6c7ba] bg-[#f4f2ea] px-4 py-2.5 sm:px-5">
+        <p className="font-mono text-[11px] text-[#55594d]">
+          Eksik kategoriler sıfır (0) sayılmaz. Kanıt dosyasını açmak için satıra tıkla.
         </p>
+
+        <a
+          href="#report-method"
+          onClick={(event) => {
+            event.preventDefault();
+            const method = document.getElementById('report-method');
+            if (method) {
+              method.open = true;
+              method.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
+          className="no-print inline-flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#a3401d] transition hover:text-[#20221e]"
+        >
+          <span>Puan nasıl hesaplandı?</span>
+          <ArrowUpRight size={12} aria-hidden="true" />
+        </a>
       </div>
     </section>
   );

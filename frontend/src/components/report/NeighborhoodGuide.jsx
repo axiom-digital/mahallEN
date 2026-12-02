@@ -251,7 +251,12 @@ export default function NeighborhoodGuide({
               <span>Yazdır</span>
             </button>
             {onReloadReport && (
-              <button type="button" onClick={onReloadReport} disabled={refreshing}>
+              <button
+                type="button"
+                onClick={onReloadReport}
+                disabled={refreshing}
+                title="Önbelleği atlayıp raporu sıfırdan yeniden analiz et"
+              >
                 <RefreshCw size={13} aria-hidden="true" />
                 <span>Yenile</span>
               </button>

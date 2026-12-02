@@ -94,14 +94,14 @@ def previous_report(db, identity, response):
 
 
 @router.post("/{identity}/report")
-def prepare_report(identity: str, request: Request, response: Response, db: Session = Depends(get_db)):
+def prepare_report(identity: str, request: Request, response: Response, refresh: bool = False, db: Session = Depends(get_db)):
     place = require_place(db, identity)
     # Fixed lock stripes bound memory and make concurrent clicks on one locality
     # share the same completed report in this API process.
     lock = request.app.state.place_report_locks[int(identity[:8], 16) % 32]
     with lock:
         cached = get_cached_report(db, "place:" + identity)
-        if cached is not None and place_assessment.is_current_report(cached[0]):
+        if not refresh and cached is not None and place_assessment.is_current_report(cached[0]):
             response.headers["X-Cache"] = "HIT"
             return place_assessment.with_score_summary(cached[0])
         if not settings.REPORT_CACHE_ENABLED:
@@ -113,9 +113,10 @@ def prepare_report(identity: str, request: Request, response: Response, db: Sess
             raise HTTPException(429, "Şu anda başka raporlar hazırlanıyor. Biraz sonra tekrar dene.", headers={"Retry-After": "30"})
         try:
             progress = request.app.state.place_report_progress
-            progress[identity] = "research" if cached is None or place_assessment.needs_research(cached[0]) else "writing"
+            needs_fresh = refresh or cached is None or place_assessment.needs_research(cached[0])
+            progress[identity] = "research" if needs_fresh else "writing"
             with track(lambda value: progress.__setitem__(identity, value)):
-                if cached is not None and not place_assessment.needs_research(cached[0]):
+                if not needs_fresh:
                     try:
                         report = place_assessment.assess_place_report(cached[0])
                     except place_research.ProviderBusy:

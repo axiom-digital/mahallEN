@@ -13,12 +13,17 @@ export default function ReportPage({ id }) {
   const [phase, setPhase] = useState('checking');
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [forceRefresh, setForceRefresh] = useState(false);
+
+  useEffect(() => {
+    setForceRefresh(false);
+  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    setPhase('checking');
+    setPhase(forceRefresh ? 'research' : 'checking');
 
     getPlace(id, controller.signal)
       .then((metadata) => {
@@ -26,13 +31,17 @@ export default function ReportPage({ id }) {
         setPlace(metadata);
         return fetchNeighborhoodReport(id, {
           signal: controller.signal,
+          forceRefresh,
           onProgress: (value) => {
             if (!controller.signal.aborted) setPhase(value);
           },
         });
       })
       .then((data) => {
-        if (data && !controller.signal.aborted) setReport(data);
+        if (data && !controller.signal.aborted) {
+          setReport(data);
+          setForceRefresh(false);
+        }
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
@@ -74,8 +83,14 @@ export default function ReportPage({ id }) {
           loadingPlace={place}
           error={error}
           onBack={goHome}
-          onRetry={() => setRetry((value) => value + 1)}
-          onReloadReport={() => setRetry((value) => value + 1)}
+          onRetry={() => {
+            setForceRefresh(false);
+            setRetry((value) => value + 1);
+          }}
+          onReloadReport={() => {
+            setForceRefresh(true);
+            setRetry((value) => value + 1);
+          }}
         />
       </main>
     </AppShell>

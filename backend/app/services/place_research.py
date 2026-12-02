@@ -127,7 +127,7 @@ def collect_sources(location):
             news_query = any(word in text for word in ('yerel haber', 'belediye haber', 'mahalle haber'))
             rent_query = any(word in text for word in ('kiralık daire', 'kira endeksi'))
             max_results = 10 if social else 8 if (news_query or rent_query) else 5
-            payload = {"query": text, "search_depth": "basic", "max_results": max_results, "country": "turkey",
+            payload = {"query": text, "search_depth": "basic", "max_results": max_results,
                 "include_answer": False, "include_raw_content": "text", "auto_parameters": False}
             if domains:
                 payload["include_domains"] = domains

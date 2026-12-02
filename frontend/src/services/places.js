@@ -23,30 +23,33 @@ export async function getPlace(id, signal) {
   return (await request(`/${encodeURIComponent(id)}`, { signal })).data;
 }
 
-export async function openPlaceReport(id, signal, onPrepare = () => {}, onProgress = () => {}) {
+export async function openPlaceReport(id, signal, onPrepare = () => {}, onProgress = () => {}, { forceRefresh = false } = {}) {
   const path = `/${encodeURIComponent(id)}/report`;
-  try {
-    return await request(path, { signal });
-  } catch (error) {
-    if (error.status !== 404) throw error;
-    onPrepare();
-    onProgress('research');
-    let timer;
-    let stopped = false;
-    const poll = async () => {
-      try {
-        const result = await request(`${path}/status`, { signal });
-        if (!stopped && !signal?.aborted && ['research', 'extraction', 'writing', 'ready'].includes(result.data.phase)) onProgress(result.data.phase);
-      } catch { /* Progress failure must not discard a successful report request. */ }
-      if (!stopped && !signal?.aborted) timer = setTimeout(poll, 1200);
-    };
-    timer = setTimeout(poll, 600);
+  if (!forceRefresh) {
     try {
-      return await request(path, { method: 'POST', signal });
-    } finally {
-      stopped = true;
-      clearTimeout(timer);
+      return await request(path, { signal });
+    } catch (error) {
+      if (error.status !== 404) throw error;
     }
+  }
+  onPrepare();
+  onProgress('research');
+  let timer;
+  let stopped = false;
+  const poll = async () => {
+    try {
+      const result = await request(`${path}/status`, { signal });
+      if (!stopped && !signal?.aborted && ['research', 'extraction', 'writing', 'ready'].includes(result.data.phase)) onProgress(result.data.phase);
+    } catch { /* Progress failure must not discard a successful report request. */ }
+    if (!stopped && !signal?.aborted) timer = setTimeout(poll, 1200);
+  };
+  timer = setTimeout(poll, 600);
+  try {
+    const postPath = forceRefresh ? `${path}?refresh=true` : path;
+    return await request(postPath, { method: 'POST', signal });
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
   }
 }
 

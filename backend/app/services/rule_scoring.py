@@ -178,10 +178,12 @@ def _is_sale_record(row):
         return True
     desc = (row.get("description") or "").lower()
     urls = " ".join((s.get("url") or "").lower() for s in row.get("sources", []))
+    if "satilik" in urls or "satılık" in urls or re.search(r"\bsatılık\b|\bsatilik\b", desc):
+        return True
+    amount = row.get("amount") or 0
     return bool(
-        "satilik" in urls
-        or "satılık" in urls
-        or re.search(r"satılık|metrekare|\bm2\b|m²", desc)
+        re.search(r"(?:tl|₺|try)\s*/\s*m[²2]", desc)
+        and amount < 5000
     )
 
 
@@ -332,15 +334,23 @@ def calculate(record, as_of=None):
             if not is_matched_pilot else 0.0
         )
         residential_quality_pts = (
-            min(12.0, 6.0 + (grp["park_spor"] - 3) * 0.7 + grp["gunluk"] * 0.8)
+            min(8.0, 4.0 + (grp["park_spor"] - 3) * 0.5 + grp["gunluk"] * 0.5)
             if (grp["park_spor"] >= 4 and grp["gunluk"] >= 2)
             else 0.0
         )
-        eat_share = (grp["yeme_icme"] + grp["kafe"] + grp["gece"]) / len(venues)
+        eat_count = grp["yeme_icme"] + grp["kafe"] + grp["gece"]
+        eat_share = eat_count / len(venues)
+        active_groups_count = sum(1 for n in grp.values() if n > 0)
         monoculture_pen = (
             18 if (len(venues) >= 5 and eat_share >= 0.80 and non_food == 0)
+            else 8 if (not is_matched_pilot and len(venues) >= 15 and active_groups_count >= 5 and eat_share >= 0.75 and non_food >= 2 and non_food <= 4)
             else 14 if (len(venues) >= 5 and eat_share >= 0.75 and non_food <= 4)
             else 10 if (len(venues) >= 5 and eat_share >= 0.85 and grp["kultur_sanat"] < 4)
+            else 0
+        )
+        # Symmetric balance check: purely park/pharmacy residential areas with almost no cafes/restaurants
+        low_hospitality_pen = (
+            10 if (not is_matched_pilot and len(venues) >= 10 and eat_count <= 2)
             else 0
         )
         # Only penalize complete lack of parks/culture on large commercial strips (>= 12 venues), never on 4-10 venue neighborhoods
@@ -351,7 +361,7 @@ def calculate(record, as_of=None):
         )
         raw_social = (
             group_pts + style_pts + subtype_pts + balance_pts + non_food_pts + essential_pts + residential_quality_pts
-            - monoculture_pen - no_culture_pen - sparse_settlement_pen
+            - monoculture_pen - low_hospitality_pen - no_culture_pen - sparse_settlement_pen
         )
         # Smooth monotonic floor for small verified counts (never lets 2 venues outscore 5 diverse venues)
         if not monoculture_pen and not sparse_settlement_pen and len(venues) <= 6:

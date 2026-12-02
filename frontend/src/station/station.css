@@ -122,6 +122,18 @@
   background: #fdfcf6;
   border: 1px solid #88897d;
   box-shadow: 0 2px #c9c9be;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.station #hero-search>div:focus-within {
+  border-color: #262924;
+  box-shadow: 0 2px #262924;
+}
+
+.station .search-field input:focus,
+.station .search-field input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .station #hero-search button[type=submit] {
@@ -608,6 +620,11 @@
 .search-error .station-button { margin-top: 8px; }
 .directory-error { padding: 20px var(--gutter) 0; }
 .station :focus-visible { outline: 2px solid #a73918; outline-offset: 3px; }
+.station :is(input[type="search"], .search-field input, .combo-search-input):focus,
+.station :is(input[type="search"], .search-field input, .combo-search-input):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .station [tabindex="-1"]:focus { outline: none; }
 @media (max-width: 440px) {
   .brand, .foot b { font-size: 22px; }

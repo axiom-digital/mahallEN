@@ -116,3 +116,29 @@ def test_sale_sqm_is_never_confused_with_monthly_rent_and_institutional_news_is_
     nf = [Finding(category="safety_news", text=false_quote, evidence_quote=false_quote, source_ids=["S2"], details={"published_date": "2026-11-10"})]
     rec_emniyet = grounded_record(emniyet, "2026-11-20", nf, news_src, [{"text": false_quote, "source_ids": ["S2"]}])
     assert rec_emniyet["news"] == []
+
+
+def test_floor_area_m2_in_rental_listing_and_monthly_rent_benchmark_are_not_marked_as_sale():
+    caddebostan = {"name": "Caddebostan", "district": "Kadıköy", "city": "İstanbul"}
+    sources = {
+        "S1": {"id": "S1", "title": "Caddebostan Kiralık", "url": "https://www.emlakjet.com/kiralik-daire/istanbul-kadikoy-caddebostan-mahallesi"},
+    }
+    listing_q = "Caddebostan 65 m² büyüklüğündeki 2+1 kiralık daire ilanı 90.000 TL'dir."
+    bench_q = "Caddebostan Mahallesi ortalama metrekare kirası 1.024 TL/m², ortalama kira 138.274 TL'dir."
+    findings = [
+        Finding(category="rent_cost", text=listing_q, evidence_quote=listing_q, source_ids=["S1"],
+                details={"amount_tl": 90000, "rooms": "2+1", "payment_period": "month"}),
+        Finding(category="rent_cost", text=bench_q, evidence_quote=bench_q, source_ids=["S1"],
+                details={"amount_tl": 138274}),
+        Finding(category="rent_cost", text=bench_q, evidence_quote=bench_q, source_ids=["S1"],
+                details={"amount_tl": 1024}),
+    ]
+    rec = grounded_record(caddebostan, "2026-12-02", findings, sources, [
+        {"text": listing_q + "\n" + bench_q, "source_ids": ["S1"]},
+    ])
+    assert len(rec["rents"]) == 1
+    assert rec["rents"][0]["lease"] != "sale"
+    assert rec["rents"][0]["amount"] == 90000
+    assert len(rec["rent_benchmarks"]) == 1
+    assert rec["rent_benchmarks"][0]["amount"] == 138274
+    assert rec["sale_sqm_benchmarks"] == []

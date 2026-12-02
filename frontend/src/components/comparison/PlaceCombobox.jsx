@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, RefreshCw, Search } from 'lucide-react';
 import { suggestPlaces } from '../../services/places';
 import { pilotPlaces } from '../../station/pilotPlaces';
 import { sameSelection } from './comparisonData';
@@ -99,26 +99,30 @@ export default function PlaceCombobox({ id, label, accent, value, oppositeValue,
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-popover">
-          <div className="border-b border-slate-100 p-2.5">
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 focus-within:border-blue-500 focus-within:bg-white">
-              <Search size={14} className="shrink-0 text-slate-400" />
+        <div
+          className="combo-popover"
+          data-channel={accent === 'emerald' ? 'left' : 'right'}
+        >
+          <div className="combo-search-bar">
+            <div className="combo-search-box">
+              <Search size={14} className="combo-search-icon" aria-hidden="true" />
               <input
                 ref={inputRef}
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Türkiye’den mahalle ara (en az 2 harf)…"
-                className="w-full bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"
+                className="combo-search-input"
               />
             </div>
           </div>
 
-          <div className="max-h-72 overflow-y-auto p-1.5" role="listbox" aria-label={`${label} seçenekleri`}>
+          <div className="combo-list" role="listbox" aria-label={`${label} seçenekleri`}>
             {query.trim().length < 2 ? (
               <>
-                <div className="px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Hazır Pilot Raporlar (10)
+                <div className="combo-section-head">
+                  <span>HAZIR PİLOT RAPORLAR</span>
+                  <span>{String(pilotPlaces.length).padStart(2, '0')}</span>
                 </div>
                 {pilotPlaces.map((pilot) => {
                   const disabled = sameSelection(pilot, oppositeValue);
@@ -133,40 +137,24 @@ export default function PlaceCombobox({ id, label, accent, value, oppositeValue,
                         setOpen(false);
                         setQuery('');
                       }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                        disabled
-                          ? 'cursor-not-allowed opacity-40'
-                          : selected
-                            ? 'bg-slate-900 text-white'
-                            : 'text-slate-800 hover:bg-slate-50'
-                      }`}
+                      className={`combo-option${selected ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`}
                     >
-                      <div>
-                        <strong className="block font-medium">{pilot.name}</strong>
-                        <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
-                          {pilot.district} / {pilot.city}
-                        </span>
+                      <div className="combo-option-text">
+                        <strong>{pilot.name}</strong>
+                        <span>{pilot.district} / {pilot.city}</span>
                       </div>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          selected
-                            ? 'bg-white/20 text-white'
-                            : 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        Hazır
-                      </span>
+                      <span className="combo-tag is-ready">HAZIR</span>
                     </button>
                   );
                 })}
               </>
             ) : searching ? (
-              <div className="flex items-center gap-2 px-3 py-4 text-xs text-slate-500">
-                <RefreshCw size={13} className="animate-spin text-blue-600" />
+              <div className="combo-state">
+                <RefreshCw size={13} className="animate-spin" aria-hidden="true" />
                 <span>Mahalleler aranıyor…</span>
               </div>
             ) : results.length === 0 ? (
-              <p className="px-3 py-4 text-xs text-slate-500">
+              <p className="combo-state">
                 Eşleşen mahalle bulunamadı. İlçe veya şehir eklemeyi dene.
               </p>
             ) : (
@@ -190,24 +178,14 @@ export default function PlaceCombobox({ id, label, accent, value, oppositeValue,
                       setOpen(false);
                       setQuery('');
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                      disabled ? 'cursor-not-allowed opacity-40' : 'hover:bg-slate-50'
-                    }`}
+                    className={`combo-option${disabled ? ' is-disabled' : ''}`}
                   >
-                    <div>
-                      <strong className="block font-medium text-slate-900">{place.name}</strong>
-                      <span className="text-slate-500">
-                        {place.district} / {place.city}
-                      </span>
+                    <div className="combo-option-text">
+                      <strong>{place.name}</strong>
+                      <span>{place.district} / {place.city}</span>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                        place.report_available
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'border-amber-200 bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {place.report_available ? 'Rapor hazır' : 'Araştırma gerekir'}
+                    <span className={`combo-tag ${place.report_available ? 'is-ready' : 'is-pending'}`}>
+                      {place.report_available ? 'RAPOR HAZIR' : 'ARAŞTIRMA'}
                     </span>
                   </button>
                 );

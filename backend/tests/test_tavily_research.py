@@ -58,7 +58,7 @@ def test_search_deduplicates_urls_preserves_excerpts_and_excludes_empty_or_unsaf
         assert request["search_depth"] in {"basic", "advanced"} and not request["auto_parameters"]
         assert request["max_results"] in (5, 8, 10)
         assert f"{TARGET['name']} Mahallesi" in request["query"]
-        assert request["country"] == "turkey"
+        assert "country" not in request
         assert "silahlı saldırı" not in request["query"]
     assert sum(call.kwargs["json"]["max_results"] == 10 for call in client.post.call_args_list) == 5
     bus = next(call.kwargs["json"] for call in client.post.call_args_list if 'otobüs' in call.kwargs["json"]["query"])

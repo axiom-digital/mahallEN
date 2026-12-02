@@ -256,14 +256,18 @@ def grounded_record(location, reference_date, findings, sources, supports):
                 continue
             combined_norm = normalize(f.text + " " + f.evidence_quote)
             urls_lower = " ".join((r.get("url") or "").lower() for r in refs)
-            is_sale_or_sqm = bool(
-                re.search(r"satilik|metrekare|\bm2\b", combined_norm)
+            is_sale = bool(
+                re.search(r"\bsatilik\b", combined_norm)
                 or "satilik" in urls_lower
                 or "satılık" in urls_lower
             )
+            is_price_per_sqm = bool(
+                re.search(rf"(?<!\d){int(amount)}(?:,00)?\s*(?:TL|₺|TRY)?\s*/\s*m[²2]", compact, re.I)
+                or (amount < 5000 and re.search(r"(?:metrekare|m2)\s+(?:fiyat|birim|kira|satis)", combined_norm))
+            )
             if re.search(r"ortalama|medyan|en ucuz|en pahali|en dusuk|en yuksek|endeks", combined_norm):
-                if is_sale_or_sqm:
-                    if 3000 <= amount <= 350000 and re.search(r"metrekare|\bm2\b", combined_norm):
+                if is_sale or is_price_per_sqm:
+                    if is_sale and 3000 <= amount <= 350000 and re.search(r"metrekare|\bm2\b", combined_norm):
                         s_key = ("sale_sqm", tuple(sorted(f.source_ids)), amount)
                         if s_key not in seen:
                             record["sale_sqm_benchmarks"].append({**base, "amount": amount, "description": f.text})
@@ -283,8 +287,8 @@ def grounded_record(location, reference_date, findings, sources, supports):
                 continue  # Category/market statistics never enter individual listings.
             rooms = details.rooms if details.rooms and details.rooms in f.evidence_quote else "Belirtilmemiş"
             posted = source_date(details.date, f.evidence_quote, refs)
-            monthly = (not is_sale_or_sqm) and details.payment_period == "month" and bool(re.search(r"aylık|/\s*ay\b|per month|monthly", f.evidence_quote, re.I))
-            lease_kind = "sale" if is_sale_or_sqm else ("monthly" if monthly else "unknown")
+            monthly = (not is_sale) and (not is_price_per_sqm) and details.payment_period == "month" and bool(re.search(r"aylık|/\s*ay\b|per month|monthly", f.evidence_quote, re.I))
+            lease_kind = "sale" if (is_sale or is_price_per_sqm) else ("monthly" if monthly else "unknown")
             base["date"] = posted
             key = ("rent", tuple(sorted(f.source_ids)), amount, rooms)
             if key not in seen:

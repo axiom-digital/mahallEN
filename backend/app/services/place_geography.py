@@ -18,7 +18,7 @@ from app.services.place_service import lookup_neighborhoods, place_id
 ROOT = Path(__file__).resolve().parents[3] / "data/geography"
 OVERPASS_ENDPOINTS = (
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 )
 ALLOWED_VENUE_TYPES = {
     "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub", "live_music",

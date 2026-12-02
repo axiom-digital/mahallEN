@@ -38,7 +38,13 @@ export default function SearchResults({ query, profile, search, onSelect, onRetr
               <span>
                 <small>{place.city} / {place.district}</small>
                 <strong>{place.name}</strong>
-                <small>{score(place) === null ? 'Veri yetersiz' : `${score(place)}/100`}</small>
+                <small>
+                  {score(place) !== null
+                    ? `${score(place)}/100`
+                    : place.report_available
+                      ? 'Veri yetersiz'
+                      : 'Raporu aç'}
+                </small>
               </span>
               <ArrowUpRight size={18} aria-hidden="true" />
             </button>

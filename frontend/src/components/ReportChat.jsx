@@ -210,7 +210,7 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
             </span>
             <span className="report-chat-toggle-text">
               <strong>{shortName} yerlisine sor</strong>
-              <small>Çevrimiçi · Samimi sohbet</small>
+              <small>DURAK HATTI // ÇEVRİMİÇİ</small>
             </span>
           </>
         )}
@@ -226,7 +226,7 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
               </span>
               <div className="report-chat-identity">
                 <h2>{shortName} Yerlisi</h2>
-                <p>{locationLabel} · Yıllardır buralarda</p>
+                <p>{locationLabel} // DURAK SOHBETİ</p>
               </div>
               <div className="report-chat-actions">
                 {turns.length > 0 && (
@@ -264,7 +264,7 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
             <div className="report-chat-log" ref={conversation} role="log" aria-label="Mahalle sohbeti">
               <div className="report-chat-day-note">
                 <Sparkles size={12} aria-hidden="true" />
-                <span>Teknik terim yok, referans yok — komşunla mesajlaşır gibi sor</span>
+                <span>REFERANSSIZ · KOMŞUNLA MESAJLAŞIR GİBİ SOR</span>
               </div>
 
               <div className="report-chat-answer">

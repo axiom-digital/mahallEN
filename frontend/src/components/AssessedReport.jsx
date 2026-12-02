@@ -166,7 +166,7 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         <div className="local-chat-invite-copy">
           <span className="local-chat-invite-eyebrow">
             <MessageCircle size={13} aria-hidden="true" />
-            Canlı mahalle muhabbeti
+            DURAK İNTERKOM // MAHALLE SOHBETİ
           </span>
           <h3>{shortName} yerlisiyle mesajlaş.</h3>
           <p>

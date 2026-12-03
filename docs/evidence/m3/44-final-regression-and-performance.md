@@ -57,7 +57,16 @@ During final regression testing, every outbound provider (Tavily, Gemini, Groq, 
 
 ---
 
-## 4. Reproduce
+## 4. Pre-Presentation Cache TTL & 10-Pilot Pre-Warm Verification (2026-12-03)
+
+During pre-presentation checks on `main` (`7fc96cd`), 8 of the 10 pilot neighborhood entries in `report_caches` had expired under the previous 24-hour TTL (`REPORT_CACHE_TTL_SECONDS=86400`), causing fallback to un-scored `issue32` records ("Veri yetersiz") on the comparison page.
+
+- **Fix Applied:** Increased default `REPORT_CACHE_TTL_SECONDS` from `86400` (24 hours) to `2592000` (30 days) in `backend/app/core/config.py` and `backend/.env.example`, extended existing `places-v3:rules` cache entries, and pre-warmed all expired pilot reports via `POST /api/v1/places/{id}/report`.
+- **Verification:** `pytest tests/test_caching.py` passed (`9 passed`), and all **10/10** pilot neighborhoods (`Kötekli`, `Emirbeyazıt`, `Muslihittin`, `Orhaniye`, `Akyaka`, `Caferağa`, `Bahçelievler`, `Kültür`, `Yenibağlar`, `Görükle`) returned `HTTP 200 OK` with `X-Cache: HIT` under `places-v3:rules`.
+
+---
+
+## 5. Reproduce
 
 ```bash
 cd backend && .venv/bin/pytest --ignore=tests/test_static_dataset.py -q

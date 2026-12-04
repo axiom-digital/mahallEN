@@ -64,7 +64,7 @@ class Settings:
         "1",
         "yes",
     )
-    REPORT_CACHE_TTL_SECONDS: int = int(os.getenv("REPORT_CACHE_TTL_SECONDS", "86400"))
+    REPORT_CACHE_TTL_SECONDS: int = int(os.getenv("REPORT_CACHE_TTL_SECONDS", "2592000"))
 
     @property
     def cors_origins(self) -> List[str]:

@@ -55,6 +55,62 @@ export default function ReportMethod({
           ))}
         </div>
 
+        {assessment.air_quality_impact && (
+          <div className="rounded-[3px] border border-[#b5b5a8] bg-[#fbfaf2] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="font-mono text-xs font-bold uppercase tracking-wider text-[#20221e]">
+                06 // Hava Kalitesi Yüzdelik Puan Düzeltmesi
+              </strong>
+              <span className="font-mono text-[11px] font-semibold text-[#20221e]">
+                EAQI {Number(assessment.air_quality_impact.eaqi_avg).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} ·{' '}
+                {assessment.air_quality_impact.status_label}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-[#4a4e40]">
+              {assessment.air_quality_impact.summary}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#d8d8cc] pt-2.5 font-mono text-[11px] text-[#2c3027] sm:grid-cols-4">
+              <div>
+                <span className="block text-[10px] text-[#686b5f]">GENEL</span>
+                <strong>
+                  {assessment.air_quality_impact.general_pct_label} ({assessment.air_quality_impact.general_delta >= 0 ? '+' : ''}
+                  {assessment.air_quality_impact.general_delta})
+                </strong>
+              </div>
+              {assessment.air_quality_impact.profiles?.students && (
+                <div>
+                  <span className="block text-[10px] text-[#686b5f]">ÖĞRENCİ</span>
+                  <strong>
+                    {assessment.air_quality_impact.profiles.students.pct_label} (
+                    {assessment.air_quality_impact.profiles.students.delta >= 0 ? '+' : ''}
+                    {assessment.air_quality_impact.profiles.students.delta})
+                  </strong>
+                </div>
+              )}
+              {assessment.air_quality_impact.profiles?.families && (
+                <div>
+                  <span className="block text-[10px] text-[#686b5f]">AİLE</span>
+                  <strong>
+                    {assessment.air_quality_impact.profiles.families.pct_label} (
+                    {assessment.air_quality_impact.profiles.families.delta >= 0 ? '+' : ''}
+                    {assessment.air_quality_impact.profiles.families.delta})
+                  </strong>
+                </div>
+              )}
+              {assessment.air_quality_impact.profiles?.professionals && (
+                <div>
+                  <span className="block text-[10px] text-[#686b5f]">ÇALIŞAN</span>
+                  <strong>
+                    {assessment.air_quality_impact.profiles.professionals.pct_label} (
+                    {assessment.air_quality_impact.profiles.professionals.delta >= 0 ? '+' : ''}
+                    {assessment.air_quality_impact.profiles.professionals.delta})
+                  </strong>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {report.data_sources?.length > 0 && (
           <div>
             <h4 className="mb-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#20221e]">

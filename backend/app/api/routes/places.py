@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.report_cache import ReportCache
 from app.models.place import Place
-from app.services import place_service, place_research, place_assessment
+from app.services import place_service, place_research, place_assessment, place_geography, rule_scoring
 from app.services.cache_service import get_cached_report, set_cached_report
 from app.services.research_progress import track
 
@@ -69,15 +69,66 @@ def report_status(identity: str, request: Request, db: Session = Depends(get_db)
     return {"phase": "ready" if cached and place_assessment.is_current_report(cached[0]) else "checking"}
 
 
+def _resolve_report_coords(report):
+    place = report.get("place") or {}
+    loc = place.get("location")
+    if isinstance(loc, dict) and loc.get("lat") is not None and loc.get("lon") is not None:
+        return loc["lat"], loc["lon"]
+    rec_hazard = (report.get("research_record") or {}).get("hazard") or {}
+    gp = rec_hazard.get("gridPoint")
+    if isinstance(gp, dict) and gp.get("lat") is not None and gp.get("lon") is not None:
+        return gp["lat"], gp["lon"]
+    known = rule_scoring.matched_record(place) if place.get("name") else None
+    kgp = ((known or {}).get("hazard") or {}).get("gridPoint")
+    if isinstance(kgp, dict) and kgp.get("lat") is not None and kgp.get("lon") is not None:
+        return kgp["lat"], kgp["lon"]
+    if all(place.get(k) for k in ("name", "district", "city")):
+        try:
+            point = place_geography.resolve_point(place)
+            if point and point.get("lat") is not None and point.get("lon") is not None:
+                return point["lat"], point["lon"]
+        except Exception:
+            return None
+    return None
+
+
+def _ensure_air_quality(db: Session, slug: str, report: dict) -> dict:
+    """Lazily backfill 30-day Open-Meteo air quality once for cached reports missing it."""
+    if not settings.AIR_QUALITY_LIVE_BACKFILL or not isinstance(report, dict):
+        return report
+    existing = report.get("air_quality") or (report.get("research_record") or {}).get("air_quality")
+    if isinstance(existing, dict) and existing.get("eaqi_avg") is not None:
+        return report
+    coords = _resolve_report_coords(report)
+    if not coords:
+        return report
+    aq = place_geography.air_quality_for(coords[0], coords[1], timeout=5)
+    if not aq or aq.get("eaqi_avg") is None:
+        return report
+    updated = {**report, "air_quality": aq}
+    if isinstance(report.get("research_record"), dict):
+        updated["research_record"] = {**report["research_record"], "air_quality": aq}
+    try:
+        entry = db.query(ReportCache).filter_by(slug=slug).first()
+        if entry is not None:
+            entry.report_data = updated
+            db.commit()
+    except Exception:
+        db.rollback()
+    return updated
+
+
 @router.get("/{identity}/report")
 def read_report(identity: str, response: Response, db: Session = Depends(get_db)):
     require_place(db, identity)
-    cached = get_cached_report(db, "place:" + identity)
+    slug = "place:" + identity
+    cached = get_cached_report(db, slug)
     if cached is None or not place_assessment.is_current_report(cached[0]):
         raise HTTPException(404, "Bu mahalle için tam rapor henüz hazırlanmadı.")
+    report = _ensure_air_quality(db, slug, cached[0])
     response.headers["X-Cache"] = "HIT"
     response.headers["X-Cache-Hits"] = str(cached[1])
-    return place_assessment.with_score_summary(cached[0])
+    return place_assessment.with_score_summary(report)
 
 
 def previous_report(db, identity, response):
@@ -100,10 +151,12 @@ def prepare_report(identity: str, request: Request, response: Response, refresh:
     # share the same completed report in this API process.
     lock = request.app.state.place_report_locks[int(identity[:8], 16) % 32]
     with lock:
-        cached = get_cached_report(db, "place:" + identity)
+        slug = "place:" + identity
+        cached = get_cached_report(db, slug)
         if not refresh and cached is not None and place_assessment.is_current_report(cached[0]):
+            report = _ensure_air_quality(db, slug, cached[0])
             response.headers["X-Cache"] = "HIT"
-            return place_assessment.with_score_summary(cached[0])
+            return place_assessment.with_score_summary(report)
         if not settings.REPORT_CACHE_ENABLED:
             raise HTTPException(503, "Rapor hazırlamak için sunucu önbelleği etkin olmalı.")
         if not request.app.state.place_generation_slots.acquire(blocking=False):

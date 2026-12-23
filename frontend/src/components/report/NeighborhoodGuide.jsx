@@ -10,6 +10,7 @@ import {
 import { comparePath, navigate, reportPath } from '../../navigation.mjs';
 import { profiles } from '../../scoring.mjs';
 import { connections, prettyDate, safetyStories } from './reportReading.mjs';
+import { activeAirImpact, statusTone } from './AirQualityCard';
 import './neighborhoodGuide.css';
 
 export function DestinationList({ routes, limit }) {
@@ -95,6 +96,7 @@ export default function NeighborhoodGuide({
   copiedLink,
   onReloadReport,
   refreshing,
+  onOpenAirQuality,
 }) {
   const [focusedChannel, setFocusedChannel] = useState(null);
   const [mounted, setMounted] = useState(false);
@@ -113,6 +115,9 @@ export default function NeighborhoodGuide({
   const routes = briefing.routes || [];
   const venues = briefing.venues || [];
   const hazardVal = briefing.hazard?.value;
+  const airQuality = briefing.air_quality?.eaqi_avg != null ? briefing.air_quality : report.air_quality;
+  const airImpact = assessment.air_quality_impact || report.air_quality_impact || null;
+  const activeAqImpact = activeAirImpact(airImpact, activeMode);
   const score = (key) => assessment.categories.find((c) => c.category === key)?.score ?? null;
 
   const rentGroups = (briefing.rent_types || [])
@@ -215,7 +220,7 @@ export default function NeighborhoodGuide({
               <span>.</span>
             </h1>
 
-            {/* Crisp 4-cell technical telemetry micro-table */}
+            {/* Crisp 4-cell technical telemetry micro-table (+ full-width air quality telemetry when present) */}
             <dl className="te-telemetry">
               {specSpecs.map(([k, v]) => (
                 <div key={k} className="te-telemetry-cell">
@@ -223,6 +228,28 @@ export default function NeighborhoodGuide({
                   <dd>{v}</dd>
                 </div>
               ))}
+              {airQuality?.eaqi_avg != null && (
+                <div className="te-telemetry-cell is-wide" data-testid="air-quality-telemetry">
+                  <dt>HAVA KALİTESİ</dt>
+                  <dd className="te-aq-row">
+                    <span className="te-aq-main">
+                      <span className={`te-aq-dot ${statusTone(airQuality.status_level)}`} aria-hidden="true" />
+                      {airQuality.status_label}
+                      {activeAqImpact && activeAqImpact.pct !== 0 ? ` (${activeAqImpact.pctLabel})` : ''}
+                    </span>
+                    {onOpenAirQuality && (
+                      <button
+                        type="button"
+                        className="te-aq-open no-print"
+                        onClick={onOpenAirQuality}
+                      >
+                        <span>Detay</span>
+                        <ArrowUpRight size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 
@@ -311,7 +338,9 @@ export default function NeighborhoodGuide({
                 <span>
                   {focusedDef
                     ? `${currentModeDef.label} profilinde ağırlık: %${currentWeights[focusedDef.weightKey]}`
-                    : `Yaşam %${currentWeights.social} · Kira %${currentWeights.rent} · Ulaşım %${currentWeights.transport}`}
+                    : `Yaşam %${currentWeights.social} · Kira %${currentWeights.rent} · Ulaşım %${currentWeights.transport}${
+                        activeAqImpact && activeAqImpact.pct !== 0 ? ` · Hava ${activeAqImpact.pctLabel}` : ''
+                      }`}
                 </span>
                 {focusedDef && (
                   <button

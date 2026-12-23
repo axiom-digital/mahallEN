@@ -20,6 +20,8 @@ OVERPASS_ENDPOINTS = (
     "https://overpass-api.de/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 )
+OPEN_METEO_AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+OPEN_METEO_AIR_QUALITY_DOCS_URL = "https://open-meteo.com/en/docs/air-quality-api"
 ALLOWED_VENUE_TYPES = {
     "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub", "live_music",
     "bakery", "fitness_centre", "sports_centre", "supermarket", "convenience",
@@ -468,17 +470,130 @@ def osm_venues(target, point):
     return osm_geography(target, point)[0]
 
 
+def air_quality_status(eaqi_avg):
+    """Map 30-day average European AQI to a concise Turkish status level/label."""
+    if eaqi_avg <= 20:
+        return "very_good", "Çok iyi"
+    if eaqi_avg <= 35:
+        return "good", "İyi"
+    if eaqi_avg <= 50:
+        return "moderate", "Orta"
+    if eaqi_avg <= 75:
+        return "poor", "Hassas / Kirli"
+    return "very_poor", "Çok kirli"
+
+
+def _series_stats(values):
+    nums = [float(v) for v in (values or []) if isinstance(v, (int, float)) and math.isfinite(v)]
+    if not nums:
+        return None, None, 0
+    return round(sum(nums) / len(nums), 1), round(max(nums), 1), len(nums)
+
+
+def air_quality_for(lat, lon, *, past_days=30, timeout=8):
+    """Fetch 30-day CAMS Copernicus air quality stats via Open-Meteo (no API key required)."""
+    try:
+        lat_f, lon_f = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return {}
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)) or (lat_f == 0 and lon_f == 0):
+        return {}
+    try:
+        response = httpx.get(
+            OPEN_METEO_AIR_QUALITY_URL,
+            params={
+                "latitude": round(lat_f, 5),
+                "longitude": round(lon_f, 5),
+                "current": "european_aqi,us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide",
+                "hourly": "european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide",
+                "past_days": past_days,
+                "forecast_days": 1,
+                "timezone": "Europe/Istanbul",
+            },
+            headers={"User-Agent": "MahallEN/1.0 (+https://github.com/axiom-digital/mahallEN)"},
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+
+    hourly = payload.get("hourly") or {}
+    eaqi_avg, eaqi_max, eaqi_count = _series_stats(hourly.get("european_aqi"))
+    if eaqi_avg is None or eaqi_count == 0:
+        return {}
+    pm2_5_avg, pm2_5_max, _ = _series_stats(hourly.get("pm2_5"))
+    pm10_avg, pm10_max, _ = _series_stats(hourly.get("pm10"))
+    no2_avg, no2_max, _ = _series_stats(hourly.get("nitrogen_dioxide"))
+    o3_avg, o3_max, _ = _series_stats(hourly.get("ozone"))
+    so2_avg, _, _ = _series_stats(hourly.get("sulphur_dioxide"))
+    co_avg, _, _ = _series_stats(hourly.get("carbon_monoxide"))
+
+    current_raw = payload.get("current") or {}
+    current = {}
+    for src_key, dst_key in (
+        ("european_aqi", "eaqi"),
+        ("us_aqi", "us_aqi"),
+        ("pm2_5", "pm2_5"),
+        ("pm10", "pm10"),
+        ("nitrogen_dioxide", "no2"),
+        ("ozone", "o3"),
+    ):
+        val = current_raw.get(src_key)
+        if isinstance(val, (int, float)) and math.isfinite(val):
+            current[dst_key] = round(float(val), 1)
+    if current_raw.get("time"):
+        current["time"] = current_raw["time"]
+
+    status_level, status_label = air_quality_status(eaqi_avg)
+    grid_lat = payload.get("latitude")
+    grid_lon = payload.get("longitude")
+    return {
+        "eaqi_avg": eaqi_avg,
+        "eaqi_max": eaqi_max,
+        "status_level": status_level,
+        "status_label": status_label,
+        "pm2_5_avg": pm2_5_avg,
+        "pm2_5_max": pm2_5_max,
+        "pm10_avg": pm10_avg,
+        "pm10_max": pm10_max,
+        "no2_avg": no2_avg,
+        "no2_max": no2_max,
+        "o3_avg": o3_avg,
+        "o3_max": o3_max,
+        "so2_avg": so2_avg,
+        "co_avg": co_avg,
+        "current": current or None,
+        "window_days": past_days,
+        "hours_sampled": eaqi_count,
+        "who_pm2_5_daily_limit": 15.0,
+        "who_pm10_daily_limit": 45.0,
+        "grid_point": (
+            {"lat": round(float(grid_lat), 4), "lon": round(float(grid_lon), 4)}
+            if isinstance(grid_lat, (int, float)) and isinstance(grid_lon, (int, float))
+            else {"lat": round(lat_f, 4), "lon": round(lon_f, 4)}
+        ),
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "url": OPEN_METEO_AIR_QUALITY_DOCS_URL,
+        "title": "Open-Meteo Air Quality (CAMS Copernicus)",
+        "license": "cc-by-4.0",
+        "method": "CAMS Copernicus ~11 km atmosfer modeli · son 30 gün saatlik ortalama; mahalle içi mikro-sensör ölçümü değildir.",
+    }
+
+
 def collect_geography(target):
-    result = {"location": None, "hazard": {}, "venues": [], "routes": []}
+    result = {"location": None, "hazard": {}, "air_quality": {}, "venues": [], "routes": []}
     try:
         point = resolve_point(target)
         if not point:
             district_point = _nominatim_point(f"{target['district']}, {target['city']}", target, allow_district_only=True)
             if district_point:
                 result["hazard"] = hazard_for(district_point["lat"], district_point["lon"])
+                result["air_quality"] = air_quality_for(district_point["lat"], district_point["lon"])
             return result
         result["location"] = point
         result["hazard"] = hazard_for(point["lat"], point["lon"])
+        result["air_quality"] = air_quality_for(point["lat"], point["lon"])
         try:
             venues, routes = osm_geography(target, point)
             result["venues"] = venues
@@ -499,6 +614,9 @@ def enrich_report(report, geography):
         report["place"]["location"] = geography["location"]
     if geography.get("hazard"):
         record["hazard"] = geography["hazard"]
+    if geography.get("air_quality"):
+        record["air_quality"] = geography["air_quality"]
+        report["air_quality"] = geography["air_quality"]
     existing = {" ".join(v["name"].casefold().split()) for v in record["venues"]}
     for venue in geography.get("venues", []):
         key = " ".join(venue["name"].casefold().split())

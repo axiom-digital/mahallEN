@@ -52,6 +52,45 @@ def rounded(n):
     return max(0, min(100, math.floor(n + .5)))
 
 
+def air_quality_modifier(air_quality):
+    """Return transparent percentage adjustments based on 30-day average European AQI."""
+    if not isinstance(air_quality, dict):
+        return None
+    raw = air_quality.get("eaqi_avg")
+    if not isinstance(raw, (int, float)) or not math.isfinite(raw):
+        return None
+    eaqi_avg = round(float(raw), 1)
+    if eaqi_avg <= 20:
+        level, label = "very_good", "Çok iyi"
+        pcts = {"general": 3.0, "students": 2.0, "families": 5.0, "professionals": 3.0}
+    elif eaqi_avg <= 35:
+        level, label = "good", "İyi"
+        pcts = {"general": 1.5, "students": 1.0, "families": 2.5, "professionals": 1.5}
+    elif eaqi_avg <= 50:
+        level, label = "moderate", "Orta"
+        pcts = {"general": 0.0, "students": 0.0, "families": 0.0, "professionals": 0.0}
+    elif eaqi_avg <= 75:
+        level, label = "poor", "Hassas / Kirli"
+        pcts = {"general": -4.0, "students": -2.5, "families": -6.0, "professionals": -4.0}
+    else:
+        level, label = "very_poor", "Çok kirli"
+        pcts = {"general": -7.0, "students": -4.0, "families": -10.0, "professionals": -7.0}
+    return {
+        "eaqi_avg": eaqi_avg,
+        "level": level,
+        "label": label,
+        "percentages": pcts,
+    }
+
+
+def apply_percentage_modifier(base_score, pct):
+    """Apply a percentage modifier to a 0-100 base score and return (final_score, delta)."""
+    if base_score is None:
+        return None, None
+    final_score = rounded(base_score * (1.0 + float(pct) / 100.0))
+    return final_score, final_score - base_score
+
+
 def age(value, today):
     try:
         return (date.fromisoformat(today[:10]) - date.fromisoformat(value[:10])).days
@@ -84,18 +123,31 @@ def matched_record(place):
 
 def record_for(evidence):
     """Prefer the detailed package; never infer monthly rent from an unspecified TL price."""
+    attached_aq = (
+        evidence.get("air_quality")
+        or (evidence.get("research_record") or {}).get("air_quality")
+    )
     known = matched_record(evidence["place"])
     if known:
-        return {**known, "news_checked": True, "geography_checked": True}
+        out = {**known, "news_checked": True, "geography_checked": True}
+        if attached_aq or known.get("air_quality"):
+            out["air_quality"] = attached_aq or known.get("air_quality")
+        return out
     if evidence.get("research_record"):
         rec = evidence["research_record"]
         if evidence.get("origin") == "grounded_research_candidate":
             has_geo = bool(evidence.get("place", {}).get("location") or rec.get("geography_checked"))
             web_extracted = (evidence.get("research_metrics") or {}).get("extracted_count", 0) > 0 or evidence.get("assessment_mode") != "source_summary"
-            return {**rec, "news_checked": True, "geography_checked": has_geo, "social_checked": has_geo or web_extracted}
+            out = {**rec, "news_checked": True, "geography_checked": has_geo, "social_checked": has_geo or web_extracted}
+            if attached_aq and not out.get("air_quality"):
+                out["air_quality"] = attached_aq
+            return out
+        if attached_aq and not rec.get("air_quality"):
+            return {**rec, "air_quality": attached_aq}
         return rec
     record = {**evidence["place"], "asOf": evidence["reference_date"],
-              "rents": [], "rent_benchmarks": [], "routes": [], "venues": [], "news": [], "transportAlerts": [], "hazard": {}}
+              "rents": [], "rent_benchmarks": [], "routes": [], "venues": [], "news": [], "transportAlerts": [], "hazard": {},
+              "air_quality": attached_aq or {}}
     for category in evidence["categories"]:
         items = [*category.get("items", []), *(category.get("historical_items", []) if category["id"] == "safety_news" else [])]
         for index, item in enumerate(items):
@@ -582,11 +634,14 @@ def calculate(record, as_of=None):
         ),
         "earthquake_hazard": _confidence(1 if seismic is not None else 0, 1, 1),
     }
+    air_quality = record.get("air_quality") or {}
     return {"scores": scores, "reasons": reasons, "monthly_rent": monthly,
             "rent_sample_count": rent_sample_count, "benchmark_count": used_benchmarks,
             "rent_mode": rent_mode, "room_type": "1+1", "as_of": today,
             "confidence": confidence, "social_diversity": social_diversity,
             "profile_adjustments": profile_adjustments,
+            "air_quality": air_quality,
+            "air_quality_modifier": air_quality_modifier(air_quality),
             "counts": {"rents": len(record.get("rents", [])), "venues": len(venues), "routes": len(routes) + len(local_routes), "news": len(record.get("news", []))}}
 
 

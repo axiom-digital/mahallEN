@@ -5,6 +5,7 @@ import ReportChat from './ReportChat';
 import NeighborhoodGuide from './report/NeighborhoodGuide';
 import ScoreOverview from './report/ScoreOverview';
 import ReportNarrative from './report/ReportNarrative';
+import AirQualityCard from './report/AirQualityCard';
 import ReportMethod from './report/ReportMethod';
 import CategoryEvidence from './report/CategoryEvidence';
 import { CATEGORIES, currency } from './report/reportDetails';
@@ -24,7 +25,18 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   const [activeMode, setActiveMode] = useState(initialMode);
   const [copiedLink, setCopiedLink] = useState(false);
   const [chatTrigger, setChatTrigger] = useState(null);
+  const [airDetailsOpen, setAirDetailsOpen] = useState(false);
   const shortName = (report.name || 'Mahalle').replace(/\s+Mahallesi$/i, '').trim() || 'Mahalle';
+
+  function openAirDetails() {
+    setAirDetailsOpen(true);
+    requestAnimationFrame(() => {
+      document.getElementById('air-quality-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    });
+  }
 
   function openLocalChat(prompt = '') {
     setChatTrigger({ id: Date.now() + Math.random(), prompt });
@@ -152,6 +164,7 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         copiedLink={copiedLink}
         onReloadReport={onReloadReport}
         refreshing={refreshing}
+        onOpenAirQuality={openAirDetails}
       />
 
       <ReportNarrative
@@ -160,6 +173,14 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         narrative={narrative}
         routes={briefing.routes || []}
         openCategory={openCategory}
+      />
+
+      <AirQualityCard
+        airQuality={briefing.air_quality?.eaqi_avg != null ? briefing.air_quality : report.air_quality}
+        impact={assessment.air_quality_impact || report.air_quality_impact}
+        activeMode={activeMode}
+        expanded={airDetailsOpen}
+        onToggle={() => setAirDetailsOpen((prev) => !prev)}
       />
 
       <section className="local-chat-invite" aria-label="Mahalle yerlisiyle sohbet daveti">
@@ -217,6 +238,19 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
           <div>
             <strong>Örnek Mekân Sayısı:</strong> {briefing.venues?.length || 0}
           </div>
+          {(briefing.air_quality?.eaqi_avg != null || report.air_quality?.eaqi_avg != null) && (
+            <div className="col-span-2">
+              <strong>Hava Kalitesi (30g ort.):</strong> EAQI{' '}
+              {(briefing.air_quality?.eaqi_avg ?? report.air_quality?.eaqi_avg)} (
+              {briefing.air_quality?.status_label || report.air_quality?.status_label})
+              {(briefing.air_quality?.pm2_5_avg ?? report.air_quality?.pm2_5_avg) != null
+                ? ` · PM2.5: ${briefing.air_quality?.pm2_5_avg ?? report.air_quality?.pm2_5_avg} µg/m³`
+                : ''}
+              {assessment.air_quality_impact
+                ? ` · Genel etki: ${assessment.air_quality_impact.general_pct_label}`
+                : ''}
+            </div>
+          )}
         </div>
       </section>
 

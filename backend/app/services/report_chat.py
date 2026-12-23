@@ -85,6 +85,7 @@ TOPIC_TERMS = {
     "social_life": "sosyal mekan cafe kafe kahve cay restoran restaurant lokanta yemek yesem yiy aciktim park yuruyus market pazar firin eglence gece bar pub eczane spor kutuphane sinema sıkıl ortam",
     "safety_news": "guven tekin asayis suc olay haber hirsiz kaza huzur gece kork",
     "hazard": "deprem zemin fay sarsinti tehlike bina saglam kat",
+    "air_quality": "hava kirlilik kirliligi kirli temiz nefes astim duman komur is pm25 pm10 aqi atmosfer egzoz",
     "price_context": "ucret tarife tl lira",
 }
 
@@ -239,6 +240,12 @@ def report_evidence(report: dict, include_timetable: bool):
         yield "hazard", "Zemin bilgisi", data, [
             {"url": hazard.get("url"), "publisher": hazard.get("title")}
         ]
+    if air_quality := report.get("air_quality"):
+        data = {field: air_quality.get(field) for field in ("eaqi_avg", "eaqi_max", "status_label", "pm2_5_avg", "pm10_avg", "no2_avg", "o3_avg", "window_days") if air_quality.get(field) is not None}
+        if data:
+            yield "air_quality", "Hava kalitesi", data, [
+                {"url": air_quality.get("url"), "publisher": air_quality.get("title")}
+            ]
 
 
 def select_evidence(report: dict, question: str, prior_questions: list[str]):
@@ -517,6 +524,20 @@ def build_local_memory(record: dict, assessment: dict, question: str, history: l
             sections.append("DEPREM VE BİNA GERÇEĞİ: Orta-yüksek deprem kuşağında sayılırız; mahallede eski bina da var yenisi de, o yüzden kontrat yapmadan binanın yaşına ve sağlamlığına mutlaka bakılmalı.")
         else:
             sections.append("DEPREM VE BİNA GERÇEĞİ: Türkiye ortalamasına göre deprem sarsıntı riski görece daha ılımlı tarafta ama yine de binanın sağlamlığına ve yaşına bakmadan ev tutulmaz.")
+
+    # 7. Air Quality Wisdom
+    aq = record.get("air_quality") or briefing.get("air_quality") or {}
+    if isinstance(aq.get("eaqi_avg"), (int, float)):
+        status_label = aq.get("status_label") or "orta"
+        pm25 = aq.get("pm2_5_avg")
+        pm10 = aq.get("pm10_avg")
+        extra = f" (son 30 gün ort. PM2.5: {pm25} µg/m³, PM10: {pm10} µg/m³)" if pm25 is not None and pm10 is not None else ""
+        if aq["eaqi_avg"] <= 35:
+            sections.append(f"HAVA KALİTESİ: Buraların havası genel olarak ferah ve temiz tarafta ({status_label}, EAQI {aq['eaqi_avg']}){extra}. Pencere açtığında insanı yoran bir duman ya da ağır kirlilik pek hissedilmez.")
+        elif aq["eaqi_avg"] <= 50:
+            sections.append(f"HAVA KALİTESİ: Hava kalitesi genelde orta karar ({status_label}, EAQI {aq['eaqi_avg']}){extra}; rüzgarsız günlerde ya da yoğun saatlerde ana cadde kenarında egzoz biraz hissedilebilir.")
+        else:
+            sections.append(f"HAVA KALİTESİ: Bölgede hava kirliliği zaman zaman hissedilir düzeye çıkabiliyor ({status_label}, EAQI {aq['eaqi_avg']}){extra}; astım ya da hassasiyeti olanlar ana yol kenarı yerine daha açık, rüzgar alan sokakları tercih etmeli.")
 
     return "\n\n".join(sections)[:CONTEXT_LIMIT]
 
@@ -988,6 +1009,23 @@ def offline_reply(record: dict, assessment: dict, question: str, history: list[d
             parts.append(
                 f"Zemin olarak çok aşırı uçlarda olmasa da Türkiye'deyiz sonuçta; mahallede eski yapılar da var yeniler de, ev tutmadan binanın yaşına ve kolonlarına mutlaka göz at."
             )
+
+    if "air_quality" in active_topics and len(parts) < 2:
+        aq = record.get("air_quality") or briefing.get("air_quality") or {}
+        eaqi = aq.get("eaqi_avg")
+        if isinstance(eaqi, (int, float)):
+            if eaqi <= 35:
+                parts.append(
+                    f"Hava kalitesini soruyorsan buraların havası genelde ferah ve rahat nefes alınıyor; son bir ayın atmosfer ortalaması iyi seviyede. Yine de çok işlek cadde dibinden ziyade biraz iç sokaklar daha keyifli olur."
+                )
+            elif eaqi <= 50:
+                parts.append(
+                    f"Hava olarak ne çok bunaltıcı ne de dağ havası gibi diyeyim, genelde orta seviyede seyrediyor. Kışın ya da trafiğin yoğunlaştığı saatlerde ana yol kenarında egzoz biraz hissedilebilir."
+                )
+            else:
+                parts.append(
+                    f"Açık konuşayım, özellikle durgun havalarda ve kış aylarında burada hava zaman zaman ağırlaşabiliyor. Nefes ya da alerji hassasiyetin varsa ev bakarken önü açık, hava alan bir sokak seçmen iyi olur."
+                )
 
     if parts:
         return {"answer": "\n\n".join(parts[:2]), "sources": [], "suggestions": suggestions}

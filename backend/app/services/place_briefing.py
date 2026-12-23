@@ -124,6 +124,6 @@ def build_briefing(record, calculation):
         facts.append("Ulaşım kararında tarihli yol ve erişim duyurularını da hesaba kat.")
     return {"daily_life": explain_daily_life(record, calculation, rents, routes, venues), "version": 1, "overview": " ".join(facts) or "Bu mahalleyi kaynaklı bulgular ve kategori ayrıntılarıyla incele.",
         "rent_types": rents, "rent_benchmarks": benchmarks, "routes": routes, "venues": venues, "transport_notices": alerts,
-        "hazard": record.get("hazard", {}), "source_date": record.get("asOf", calculation.get("as_of")),
+        "hazard": record.get("hazard", {}), "air_quality": record.get("air_quality") or {}, "source_date": record.get("asOf", calculation.get("as_of")),
         "confidence": calculation.get("confidence", {}), "social_diversity": calculation.get("social_diversity"),
         "counts": calculation.get("counts", {})}

@@ -103,7 +103,8 @@ def narrative_package(evidence, calculated, briefing):
                 for route in briefing["routes"][:8]],
             "venue_examples": [venue for group in kinds.values() for venue in group],
             "notices": [{k: notice[k] for k in ("text", "date", "observed_at")} for notice in notices],
-            "hazard": briefing["hazard"]},
+            "hazard": briefing["hazard"],
+            "air_quality": briefing.get("air_quality") or {}},
         "evidence": [{"id": c["id"], "label": c["label"], "items": [
             {k: item.get(k) for k in ("text", "date", "date_basis", "scope", "note")} for item in c["items"][:8]]} for c in evidence["categories"]],
         "limitations": evidence["limitations"]}
@@ -160,7 +161,63 @@ def _profile_scores_with_fit(categories, calculated=None):
     return out
 
 
-SCORE_SUMMARY_VERSION = 9
+def _format_pct_tr(pct):
+    if pct == 0:
+        return "%0"
+    sign = "+" if pct > 0 else "-"
+    abs_val = abs(pct)
+    num = f"{int(abs_val)}" if float(abs_val).is_integer() else f"{abs_val:.1f}".replace(".", ",")
+    return f"{sign}%{num}"
+
+
+def _apply_air_quality_impact(overall_base, profile_bases, air_quality):
+    mod = rule_scoring.air_quality_modifier(air_quality)
+    if not mod or overall_base is None:
+        return overall_base, profile_bases, None
+    pcts = mod["percentages"]
+    overall_final, overall_delta = rule_scoring.apply_percentage_modifier(overall_base, pcts["general"])
+    profile_finals = {}
+    profile_impacts = {}
+    for key, base in profile_bases.items():
+        p_pct = pcts.get(key, pcts["general"])
+        final, delta = rule_scoring.apply_percentage_modifier(base, p_pct)
+        profile_finals[key] = final
+        profile_impacts[key] = {
+            "pct": p_pct,
+            "pct_label": _format_pct_tr(p_pct),
+            "base": base,
+            "delta": delta,
+            "final": final,
+        }
+    gen_pct_label = _format_pct_tr(pcts["general"])
+    delta_label = f"{'+' if overall_delta > 0 else ''}{overall_delta} puan" if overall_delta else "0 puan"
+    eaqi_tr = f"{mod['eaqi_avg']:.1f}".replace(".", ",")
+    if pcts["general"] == 0:
+        summary = (
+            f"Son 30 günlük ortalama EAQI {eaqi_tr} ({mod['label']}) nötr bantta olduğu için "
+            "genel puana yüzdelik düzeltme uygulanmadı (%0)."
+        )
+    else:
+        summary = (
+            f"Son 30 günlük ortalama EAQI {eaqi_tr} ({mod['label']}) nedeniyle genel puana "
+            f"{gen_pct_label} ({delta_label}) yüzdelik hava kalitesi düzeltmesi uygulandı."
+        )
+    impact = {
+        "eaqi_avg": mod["eaqi_avg"],
+        "status_level": mod["level"],
+        "status_label": mod["label"],
+        "general_pct": pcts["general"],
+        "general_pct_label": gen_pct_label,
+        "general_base": overall_base,
+        "general_delta": overall_delta,
+        "general_final": overall_final,
+        "profiles": profile_impacts,
+        "summary": summary,
+    }
+    return overall_final, profile_finals, impact
+
+
+SCORE_SUMMARY_VERSION = 10
 
 
 def with_score_summary(report):
@@ -204,25 +261,40 @@ def with_score_summary(report):
     meaningful_total = available_count >= 2
     missing = [c.category for c in categories if c.score is None]
     covered_weight = sum(CATEGORY_WEIGHTS[c.category] for c in categories if c.score is not None)
+    overall_base = weighted_score(categories, CATEGORY_WEIGHTS) if meaningful_total else None
+    profile_bases = _profile_scores_with_fit(categories, calculated) if meaningful_total else {key: None for key in PROFILE_WEIGHTS}
+    air_quality = (
+        (calculated or {}).get("air_quality")
+        or (briefing or {}).get("air_quality")
+        or report.get("air_quality")
+        or (report.get("research_record") or {}).get("air_quality")
+        or {}
+    )
+    overall_final, profile_finals, aq_impact = _apply_air_quality_impact(overall_base, profile_bases, air_quality)
+    methodology = (
+        "Tüm 5 kategori (Maliyet %32, Sosyal yaşam %28, Yerel gündem/güvenlik %20, Deprem göstergesi %10, Ulaşım %10) "
+        "kaynaklı proje kurallarıyla 0–100 arasında hesaplanır. Kira puanı 22.000 TL (50/100) referans ölçeğine göre ne kadar uygun veya yüksek olduğuna; "
+        "güvenlik puanı haber hacmi ve olay ağırlığına; sosyal yaşam ve ulaşım ise doğrulanmış olanak çeşitliliğine dayanır. "
+        "Öğrenci, aile ve çalışan puanları kategori ağırlıklarının yanı sıra kampüs/merkez erişimi, konut tipi ve yeşil alan uyumunu da dikkate alır. "
+        f"Mevcut sayısal başlık: {available_count}/5. Deprem göstergesi bina dayanıklılığı değildir."
+    )
+    if aq_impact is not None:
+        methodology += f" {aq_impact['summary']}"
     updated_assessment = {
         **assessment,
         "categories": category_rows,
-        "overall_score": weighted_score(categories, CATEGORY_WEIGHTS) if meaningful_total else None,
-        "profile_scores": _profile_scores_with_fit(categories, calculated) if meaningful_total else {key: None for key in PROFILE_WEIGHTS},
+        "overall_score": overall_final,
+        "profile_scores": profile_finals,
         "coverage": len(categories) - len(missing),
         "missing_categories": missing,
         "weight_coverage": covered_weight,
         "partial": bool(missing),
         "score_summary_version": SCORE_SUMMARY_VERSION,
         "overall_ready": meaningful_total,
-        "methodology": (
-            "Tüm 5 kategori (Maliyet %32, Sosyal yaşam %28, Yerel gündem/güvenlik %20, Deprem göstergesi %10, Ulaşım %10) "
-            "kaynaklı proje kurallarıyla 0–100 arasında hesaplanır. Kira puanı 22.000 TL (50/100) referans ölçeğine göre ne kadar uygun veya yüksek olduğuna; "
-            "güvenlik puanı haber hacmi ve olay ağırlığına; sosyal yaşam ve ulaşım ise doğrulanmış olanak çeşitliliğine dayanır. "
-            "Öğrenci, aile ve çalışan puanları kategori ağırlıklarının yanı sıra kampüs/merkez erişimi, konut tipi ve yeşil alan uyumunu da dikkate alır. "
-            f"Mevcut sayısal başlık: {available_count}/5. Deprem göstergesi bina dayanıklılığı değildir."
-        ),
+        "methodology": methodology,
     }
+    if aq_impact is not None:
+        updated_assessment["air_quality_impact"] = aq_impact
     scored = [c for c in categories if c.score is not None]
     if scored:
         from app.services.place_service import CATEGORY_LABELS

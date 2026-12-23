@@ -65,6 +65,11 @@ class Settings:
         "yes",
     )
     REPORT_CACHE_TTL_SECONDS: int = int(os.getenv("REPORT_CACHE_TTL_SECONDS", "2592000"))
+    AIR_QUALITY_LIVE_BACKFILL: bool = os.getenv("AIR_QUALITY_LIVE_BACKFILL", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
 
     @property
     def cors_origins(self) -> List[str]:

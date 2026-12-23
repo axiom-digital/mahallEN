@@ -101,6 +101,12 @@ export function adaptPlaceReport(raw) {
       pga_value_g: pgaValue,
       soil_class: null,
     },
+    air_quality: assessment?.briefing?.air_quality?.eaqi_avg != null
+      ? assessment.briefing.air_quality
+      : raw.air_quality?.eaqi_avg != null
+        ? raw.air_quality
+        : null,
+    air_quality_impact: assessment?.air_quality_impact || null,
     news_items: category('safety_news').map((i) => ({
       title: 'Kaynaklı haber kaydı',
       summary: i.text,

@@ -15,6 +15,7 @@ def client(monkeypatch):
     monkeypatch.setattr(settings, "NVIDIA_API_KEY", "")
     monkeypatch.setattr(settings, "TAVILY_API_KEY", "")
     monkeypatch.setattr(settings, "AI_REFRESH_TOKEN", "")
+    monkeypatch.setattr(settings, "AIR_QUALITY_LIVE_BACKFILL", False)
     monkeypatch.setattr(settings, "DEBUG", False)
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     with TestClient(create_app(database_url="sqlite://")) as test_client:

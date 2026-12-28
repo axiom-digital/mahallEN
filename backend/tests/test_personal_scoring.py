@@ -241,3 +241,84 @@ def test_personalized_api_endpoint_works_with_prewarmed_pilot_place(client):
     assert body["scoring_version"] == "personal-rules-v2"
     assert isinstance(body["criteria_cards"], list)
     assert len(body["criteria_cards"]) >= 4
+    assert body["briefing"]["mode"] == "rules"
+    assert len(body["briefing"]["before_moving_checklist"]) >= 2
+
+
+def test_personalized_briefing_endpoint_caches_and_falls_back_to_rules(client):
+    search = client.get("/api/v1/places/search", params={"q": "Kötekli"})
+    place_id = search.json()["results"][0]["id"]
+    profile_payload = {
+        "label": "Köpekli Remote",
+        "household": "couple",
+        "pets": ["dog"],
+        "commute_mode": "remote_hybrid",
+        "housing": {"room_type": "1+1", "budget_sensitivity": "balanced", "monthly_budget_tl": 28000},
+        "atmosphere": "quiet",
+        "priorities": ["air_quality"],
+        "dealbreakers": ["nightlife_noise"],
+    }
+
+    first = client.post(f"/api/v1/places/{place_id}/personalized/briefing", json=profile_payload)
+    assert first.status_code == 200
+    body1 = first.json()
+    assert body1["mode"] == "rules"
+    assert len(body1["decision_summary"]) >= 40
+    assert 2 <= len(body1["before_moving_checklist"]) <= 4
+    assert body1["cached"] is False
+
+    second = client.post(f"/api/v1/places/{place_id}/personalized/briefing", json=profile_payload)
+    assert second.status_code == 200
+    assert second.json()["cached"] is True
+
+
+def test_personal_briefing_guardrail_rejects_hallucinated_claims():
+    import pytest
+    from app.services.personal_briefing import PersonalBriefingSchema, _validate_briefing
+
+    bad = PersonalBriefingSchema(
+        decision_summary="Bu mahallede en iyi okul hemen yan sokakta ve kesinlikle suç oranı sıfır olduğu için çok rahat edersin.",
+        before_moving_checklist=["Sokağı gez", "Bina yaşına bak"],
+    )
+    with pytest.raises(ValueError):
+        _validate_briefing(bad)
+
+
+def test_report_chat_uses_personal_profile_context_in_offline_and_memory(client):
+    from app.models.report_cache import ReportCache
+    from app.services import place_assessment
+    from app.services.report_chat import build_local_memory
+
+    search = client.get("/api/v1/places/search", params={"q": "Kötekli"})
+    place_id = search.json()["results"][0]["id"]
+    with client.app.state.session_factory() as db:
+        entry = db.query(ReportCache).filter_by(slug="place:" + place_id).first()
+        assert entry is not None
+        entry.report_data = place_assessment.source_summary(entry.report_data)
+        db.commit()
+
+    profile_payload = {
+        "label": "Köpekli Remote",
+        "household": "couple",
+        "pets": ["dog"],
+        "commute_mode": "remote_hybrid",
+        "housing": {"room_type": "1+1", "budget_sensitivity": "balanced", "monthly_budget_tl": 28000},
+        "atmosphere": "quiet",
+    }
+    chat_resp = client.post(
+        f"/api/v1/places/{place_id}/chat",
+        json={
+            "question": "Köpeğim için park ve veteriner durumu nasıl?",
+            "history": [],
+            "personal_profile": profile_payload,
+        },
+    )
+    assert chat_resp.status_code == 200
+    ans = chat_resp.json()["answer"].casefold()
+    assert "evcil" in ans or "park" in ans or "veteriner" in ans
+
+    sample = _sample_report()
+    evaluated = evaluate_personalized_report(sample, PersonalProfile(**profile_payload))
+    memory = build_local_memory(sample["place"], sample["assessment"], "bana uygun mu", [], personal_assessment=evaluated)
+    assert "KARŞINDAKİ KİŞİNİN YAŞAM DÜZENİ" in memory
+    assert "Köpek Dostu Yaşam" in memory

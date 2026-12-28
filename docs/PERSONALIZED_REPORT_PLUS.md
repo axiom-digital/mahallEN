@@ -215,14 +215,14 @@ Her fazın sonunda sistem **bağımsız olarak çalışır, test edilir ve demo 
 
 ---
 
-### Faz 2 — AI Kişisel Brifing, Karşılaştırma ve Profilini Bilen Asistan
+### Faz 2 — AI Derinliği & Ürün Entegrasyonları *(Tamamlandı)*
 > *Hedef: Kişiselleştirmeyi uygulamanın tüm akıllı yüzeylerine (AI özet, Karşılaştırma, Chat) yaymak.*
 
 **Görevler:**
-- [ ] **Kişiye Özel Gemini Brifingi:** `backend/app/services/personal_briefing.py` — Mahalle özeti + `PersonalProfile` + bulunan kriter kartları/uyarılarla Gemini'den 1 paragraflık **"Senin için karar özeti"** ve 3–4 maddelik **"Taşınmadan önce mutlaka kontrol et"** listesi üret; mevcut `validate_narrative` benzeri halüsinasyon kontrolünden geçir ve `(place_id, profile_hash)` anahtarıyla `ReportCache`'te sakla (API müsait değilse deterministik kural tabanlı Türkçe özet fallback'i dönsün).
-- [ ] **Karşılaştırma Ekranı (`ComparisonView.jsx` & `CompareOverview.jsx`):** Mevcut profil seçeneklerine **`Sana Özel`** modunu ekle; iki mahalleyi kullanıcının profiline göre yan yana puanlayıp *"Senin profiline göre A mahallesi B'den +X puan daha uygun"* özetini ve kriter bazlı farklarını göster.
-- [ ] **Kişiselleştirilmiş Rapor Asistanı (`ReportChat.jsx` & `backend/app/services/report_chat.py`):** Sohbet isteğine opsiyonel `personal_profile` nesnesi ekle; asistan kullanıcının köpeğini, çocuk yaşını, bütçesini ve kırmızı çizgilerini bağlam olarak bilip kişiselleştirilmiş, kaynaklı cevaplar versin.
-- [ ] Faz 2 için backend + frontend otomatik testlerini ekle.
+- [x] **Kişiye Özel Gemini Brifingi:** `backend/app/services/personal_briefing.py` — Mahalle özeti + `PersonalProfile` + bulunan kriter kartları/uyarılarla Gemini'den 1 paragraflık **"Senin için karar özeti"** ve 3–4 maddelik **"Taşınmadan önce mutlaka kontrol et"** listesi üret; halüsinasyon kontrolünden geçir ve `(place_id, profile_hash)` anahtarıyla `ReportCache`'te sakla (API müsait değilse deterministik kural tabanlı Türkçe özet fallback'i dönsün).
+- [x] **Karşılaştırma Ekranı (`ComparisonView.jsx`, `ComparePersonal.jsx` & `CompareOverview.jsx`):** Mevcut profil seçeneklerine **`Sana Özel`** modu ve yan yana kriter tablosu ekle (*"Senin profiline göre A mahallesi B'den +X puan daha uyumlu"*).
+- [x] **Kişiselleştirilmiş Rapor Asistanı (`ReportChat.jsx`, `routes/report_chat.py` & `services/report_chat.py`):** Sohbet isteğine opsiyonel `personal_profile` nesnesi ekle; asistan kullanıcının köpeğini, çocuk yaşını, bütçesini ve kırmızı çizgilerini bağlam olarak bilip kişiselleştirilmiş cevaplar versin.
+- [x] Faz 2 için backend + frontend otomatik testlerini ekle.
 
 ---
 

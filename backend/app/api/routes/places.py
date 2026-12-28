@@ -6,7 +6,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.report_cache import ReportCache
 from app.models.place import Place
-from app.services import place_service, place_research, place_assessment, place_geography, rule_scoring
+from app.schemas.personal import PersonalProfile
+from app.services import place_service, place_research, place_assessment, place_geography, personal_scoring, rule_scoring
 from app.services.cache_service import get_cached_report, set_cached_report
 from app.services.research_progress import track
 
@@ -116,6 +117,66 @@ def _ensure_air_quality(db: Session, slug: str, report: dict) -> dict:
     except Exception:
         db.rollback()
     return updated
+
+
+def _ensure_lifestyle_pois(db: Session, slug: str, report: dict) -> tuple[dict, bool]:
+    """Lazily backfill extended OSM lifestyle POIs once for cached reports without altering M1-M4 scores."""
+    if not settings.LIFESTYLE_POI_LIVE_BACKFILL or not isinstance(report, dict):
+        return report, False
+    if report.get("lifestyle_pois_checked"):
+        return report, False
+    existing_venues = (
+        (report.get("research_record") or {}).get("venues")
+        or ((report.get("assessment") or {}).get("briefing") or {}).get("venues")
+        or []
+    )
+    has_extended = any(
+        v.get("type") in place_geography.LIFESTYLE_POI_TYPES and v.get("distance_m") is not None
+        for v in existing_venues
+        if isinstance(v, dict)
+    )
+    if has_extended:
+        return report, False
+    coords = _resolve_report_coords(report)
+    if not coords:
+        return report, False
+    pois = place_geography.lifestyle_pois_for(coords[0], coords[1], timeout=6)
+    updated = {**report, "lifestyle_pois": pois, "lifestyle_pois_checked": True}
+    try:
+        entry = db.query(ReportCache).filter_by(slug=slug).first()
+        if entry is not None:
+            entry.report_data = updated
+            db.commit()
+    except Exception:
+        db.rollback()
+    return updated, bool(pois)
+
+
+@router.post("/{identity}/personalized")
+def personalized_report(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+    require_place(db, identity)
+    slug = "place:" + identity
+    cached = get_cached_report(db, slug, increment_hit=False)
+    if cached is None:
+        raise HTTPException(404, "Kişisel analiz için önce bu mahallenin temel raporu hazırlanmalı.")
+    raw_report = cached[0]
+    if not place_assessment.is_current_report(raw_report):
+        if raw_report.get("assessment", {}).get("categories"):
+            summarized_base = raw_report
+        elif raw_report.get("categories") or raw_report.get("research_record"):
+            summarized_base = place_assessment.source_summary(raw_report)
+        else:
+            raise HTTPException(404, "Kişisel analiz için önce bu mahallenin temel raporu hazırlanmalı.")
+    else:
+        summarized_base = raw_report
+    report = _ensure_air_quality(db, slug, summarized_base)
+    report, backfilled = _ensure_lifestyle_pois(db, slug, report)
+    summarized = place_assessment.with_score_summary(report)
+    return personal_scoring.evaluate_personalized_report(
+        summarized,
+        profile,
+        poi_backfilled=backfilled,
+    )
 
 
 @router.get("/{identity}/report")

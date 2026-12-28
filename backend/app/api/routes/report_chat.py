@@ -10,8 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.report_cache import ReportCache
-from app.services import place_assessment, rule_scoring
+from app.schemas.personal import PersonalProfile
+from app.services import personal_scoring, place_assessment, rule_scoring
 from app.services.report_chat import conversational_reply, offline_reply
+from app.api.routes.places import _ensure_lifestyle_pois
 
 
 router = APIRouter(prefix="/places", tags=["Report Chat"])
@@ -28,6 +30,7 @@ class ChatTurn(BaseModel):
 class ChatRequest(BaseModel):
     question: Question
     history: list[ChatTurn] = Field(default_factory=list, max_length=16)
+    personal_profile: PersonalProfile | None = None
 
 
 class ChatSource(BaseModel):
@@ -47,7 +50,18 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
     entry = db.query(ReportCache).filter_by(slug="place:" + slug).first()
     if entry is None or not entry.report_data.get("assessment"):
         raise HTTPException(404, "Sohbete başlamak için önce mahalle raporunu aç.")
-    report = place_assessment.with_score_summary(entry.report_data)
+    raw_report = entry.report_data
+    personal_assessment = None
+    if body.personal_profile is not None:
+        raw_report, backfilled = _ensure_lifestyle_pois(db, "place:" + slug, raw_report)
+        report = place_assessment.with_score_summary(raw_report)
+        personal_assessment = personal_scoring.evaluate_personalized_report(
+            report,
+            body.personal_profile,
+            poi_backfilled=backfilled,
+        )
+    else:
+        report = place_assessment.with_score_summary(raw_report)
     assessment = report["assessment"]
     record = {**rule_scoring.record_for(report), "id": slug}
     history = [turn.model_dump() for turn in body.history]
@@ -65,7 +79,13 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
 
     if use_provider:
         try:
-            return await conversational_reply(record, assessment, body.question, history)
+            return await conversational_reply(
+                record,
+                assessment,
+                body.question,
+                history,
+                personal_assessment=personal_assessment,
+            )
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             logger.warning("Report chat provider returned HTTP %s", status)
@@ -79,4 +99,10 @@ async def chat_with_report(slug: str, body: ChatRequest, request: Request, db: S
         except Exception as exc:
             logger.warning("Report chat provider reply unavailable (%s)", type(exc).__name__)
 
-    return offline_reply(record, assessment, body.question, history)
+    return offline_reply(
+        record,
+        assessment,
+        body.question,
+        history,
+        personal_assessment=personal_assessment,
+    )

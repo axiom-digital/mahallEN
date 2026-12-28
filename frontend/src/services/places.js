@@ -53,16 +53,30 @@ export async function openPlaceReport(id, signal, onPrepare = () => {}, onProgre
   }
 }
 
-export async function askReport(id, question, history, { signal } = {}) {
+export async function askReport(id, question, history, { signal, personalProfile } = {}) {
+  const payload = { question, history };
+  if (personalProfile) {
+    payload.personal_profile = personalProfile;
+  }
   const result = await request(`/${encodeURIComponent(id)}/chat`, {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, history }),
+    body: JSON.stringify(payload),
   });
   return result.data;
 }
 
 export async function fetchPersonalizedReport(id, profile, { signal } = {}) {
   const result = await request(`/${encodeURIComponent(id)}/personalized`, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  });
+  return result.data;
+}
+
+export async function fetchPersonalizedBriefing(id, profile, { signal } = {}) {
+  const result = await request(`/${encodeURIComponent(id)}/personalized/briefing`, {
     method: 'POST',
     signal,
     headers: { 'Content-Type': 'application/json' },

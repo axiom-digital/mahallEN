@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { askReport } from '../services/places';
+import { profilePayloadForApi } from '../personalProfile.mjs';
 import './report-chat.css';
 
 const STARTER_PROMPTS = [
@@ -51,11 +52,28 @@ function loadSavedTurns(storageKey) {
   }
 }
 
-export default function ReportChat({ slug, name, district, city, externalTrigger }) {
+export default function ReportChat({
+  slug,
+  name,
+  district,
+  city,
+  personalProfile = null,
+  externalTrigger,
+}) {
   const panelId = useId();
   const shortName = useMemo(() => cleanPlaceName(name), [name]);
   const storageKey = `mahallen_local_chat_v2_${slug}`;
   const locationLabel = [district, city].filter(Boolean).join(', ') || 'Mahalle sakini';
+  const starterPrompts = useMemo(() => {
+    if (!personalProfile) return STARTER_PROMPTS;
+    return [
+      [
+        'Benim profilime uygun mu?',
+        'Benim yaşam düzenime ve kriterlerime göre buralar nasıl, neye dikkat etmeliyim?',
+      ],
+      ...STARTER_PROMPTS.slice(0, 5),
+    ];
+  }, [personalProfile]);
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -142,7 +160,10 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
         question: t.question,
         answer: cleanMessageText(t.answer).slice(0, 1200),
       }));
-      const reply = await askReport(slug, question, history, { signal: controller.signal });
+      const reply = await askReport(slug, question, history, {
+        signal: controller.signal,
+        personalProfile: personalProfile ? profilePayloadForApi(personalProfile) : null,
+      });
       if (!controller.signal.aborted) {
         setTurns((current) => [
           ...current,
@@ -226,7 +247,10 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
               </span>
               <div className="report-chat-identity">
                 <h2>{shortName} Yerlisi</h2>
-                <p>{locationLabel} // DURAK SOHBETİ</p>
+                <p>
+                  {locationLabel}
+                  {personalProfile ? ` · ${personalProfile.label || 'Kişisel profil'}` : ' // DURAK SOHBETİ'}
+                </p>
               </div>
               <div className="report-chat-actions">
                 {turns.length > 0 && (
@@ -321,7 +345,7 @@ export default function ReportChat({ slug, name, district, city, externalTrigger
             <div className="report-chat-composer">
               {!turns.length && !pending && !error && !draft.trim() && (
                 <div className="report-chat-prompts" role="group" aria-label="Sohbet başlangıçları">
-                  {STARTER_PROMPTS.map(([label, promptText]) => (
+                  {starterPrompts.map(([label, promptText]) => (
                     <button key={label} type="button" onClick={() => send(promptText)}>
                       {label}
                     </button>

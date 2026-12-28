@@ -373,7 +373,45 @@ def _extract_room(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def build_local_memory(record: dict, assessment: dict, question: str, history: list[dict]) -> str:
+def _format_personal_memory(personal_assessment: dict | None) -> str:
+    """Summarize the user's M5 personal profile and matched findings for the resident persona."""
+    if not isinstance(personal_assessment, dict):
+        return ""
+    lines = [
+        f"KARŞINDAKİ KİŞİNİN YAŞAM DÜZENİ ({personal_assessment.get('profile_label') or 'Kişisel Profil'}): "
+        f"{personal_assessment.get('profile_summary') or ''}."
+    ]
+    if personal_assessment.get("overall_score") is not None:
+        lines.append(
+            f"Bu mahalle onun düzenine göre {personal_assessment['overall_score']}/100 uyum veriyor "
+            f"(genel puan: {personal_assessment.get('general_score')}, kriter etkisi: {personal_assessment.get('criteria_total_delta_label')})."
+        )
+    rent_ctx = personal_assessment.get("rent_context") or {}
+    if rent_ctx.get("explanation"):
+        lines.append("Bütçe durumu: " + rent_ctx["explanation"])
+    for card in (personal_assessment.get("criteria_cards") or [])[:6]:
+        checks = "; ".join(
+            f"{ch['label']}: {ch.get('status_label') or ('Var' if ch.get('found') else 'Bulunamadı')}"
+            + (f" ({ch['detail']})" if ch.get("detail") and ch["detail"] != "Kayıt bulunamadı" else "")
+            for ch in (card.get("checks") or [])
+        )
+        lines.append(f"- {card['title']} ({card.get('point_impact_label')}): {checks or card.get('summary')}")
+    for w in (personal_assessment.get("warnings") or [])[:2]:
+        lines.append(f"- Kırmızı çizgi uyarısı: {w['title']} — {w['message']}")
+    lines.append(
+        "NOT: Bu bilgileri doğalca aklında tut; 'profil verine göre' gibi teknik konuşma, onun köpeği/çocuğu/bütçesi açısından "
+        "mahallede gerçekte ne var ne yok samimi bir komşu gibi anlat."
+    )
+    return "\n".join(lines)
+
+
+def build_local_memory(
+    record: dict,
+    assessment: dict,
+    question: str,
+    history: list[dict],
+    personal_assessment: dict | None = None,
+) -> str:
     """Synthesize all neighborhood knowledge into natural local insider notes without technical jargon."""
     name = short_place_name(record.get("name", ""))
     district = record.get("district", "")
@@ -539,10 +577,19 @@ def build_local_memory(record: dict, assessment: dict, question: str, history: l
         else:
             sections.append(f"HAVA KALİTESİ: Bölgede hava kirliliği zaman zaman hissedilir düzeye çıkabiliyor ({status_label}, EAQI {aq['eaqi_avg']}){extra}; astım ya da hassasiyeti olanlar ana yol kenarı yerine daha açık, rüzgar alan sokakları tercih etmeli.")
 
+    if personal_block := _format_personal_memory(personal_assessment):
+        sections.insert(1, personal_block)
+
     return "\n\n".join(sections)[:CONTEXT_LIMIT]
 
 
-def build_follow_up_suggestions(record: dict, assessment: dict, question: str, history: list[dict]) -> list[str]:
+def build_follow_up_suggestions(
+    record: dict,
+    assessment: dict,
+    question: str,
+    history: list[dict],
+    personal_assessment: dict | None = None,
+) -> list[str]:
     """Generate natural, conversational next-turn prompts written in the user's voice."""
     name = short_place_name(record.get("name", ""))
     terms = words(question)
@@ -550,6 +597,14 @@ def build_follow_up_suggestions(record: dict, assessment: dict, question: str, h
     asked_text = normalized_text(" ".join([*(t["question"] for t in history), question]))
 
     pool = []
+    if personal_assessment:
+        card_ids = {c.get("id") for c in (personal_assessment.get("criteria_cards") or [])}
+        if "pet_dog" in card_ids and "kopek" not in asked_text and "veteriner" not in asked_text:
+            pool.append("Köpeğim için yakın park ve veteriner durumu nasıl?")
+        elif ("edu_preschool" in card_ids or "edu_primary_middle" in card_ids) and "okul" not in asked_text and "kres" not in asked_text:
+            pool.append("Çocuklar için yakın okul ve park imkânı nasıl?")
+        elif "atmosphere_quiet" in card_ids and "sessiz" not in asked_text and "gurultu" not in asked_text:
+            pool.append("Akşamları sokaklar gerçekten sakin mi?")
     if "rent_cost" not in topics and "kira" not in asked_text:
         pool.append("Kiralar şu sıralar ne alemde?")
     if "social_life" not in topics and "kahve" not in asked_text and "aksam" not in asked_text:
@@ -667,10 +722,21 @@ def _gemini_reply_sync(system_prompt: str, memory_note: str, history: list[dict]
     raise last_err
 
 
-async def conversational_reply(record: dict, assessment: dict, question: str, history: list[dict]) -> dict:
+async def conversational_reply(
+    record: dict,
+    assessment: dict,
+    question: str,
+    history: list[dict],
+    personal_assessment: dict | None = None,
+) -> dict:
     cache_key = None
     if not history:
-        cache_key = (str(record.get("id") or record.get("name") or ""), normalized_text(question).strip())
+        profile_sig = (
+            f"{personal_assessment.get('profile_summary')}|{personal_assessment.get('overall_score')}"
+            if isinstance(personal_assessment, dict)
+            else ""
+        )
+        cache_key = (str(record.get("id") or record.get("name") or ""), normalized_text(question).strip(), profile_sig)
         cached = _FIRST_TURN_CACHE.get(cache_key)
         if cached and (time.monotonic() - cached[0]) < _CACHE_TTL_SECONDS:
             return cached[1]
@@ -679,8 +745,10 @@ async def conversational_reply(record: dict, assessment: dict, question: str, hi
     district = record.get("district", "")
     city = record.get("city", "")
     system_prompt = LOCAL_RESIDENT_PROMPT.format(name=name, district=district, city=city)
-    memory_note = build_local_memory(record, assessment, question, history)
-    fallback_suggestions = build_follow_up_suggestions(record, assessment, question, history)
+    memory_note = build_local_memory(record, assessment, question, history, personal_assessment=personal_assessment)
+    fallback_suggestions = build_follow_up_suggestions(
+        record, assessment, question, history, personal_assessment=personal_assessment
+    )
 
     messages = [
         {"role": "system", "content": system_prompt},
@@ -857,7 +925,55 @@ def _offline_venue_talk(record: dict, question: str) -> str | None:
     )
 
 
-def offline_reply(record: dict, assessment: dict, question: str, history: list[dict]) -> dict:
+def _offline_personal_talk(name: str, personal_assessment: dict | None, norm_q: str) -> str | None:
+    if not isinstance(personal_assessment, dict):
+        return None
+    cards = personal_assessment.get("criteria_cards") or []
+    warnings = personal_assessment.get("warnings") or []
+    rent_ctx = personal_assessment.get("rent_context") or {}
+
+    asks_personal_fit = bool(
+        re.search(r"\b(profil|bana uygun|benim icin|benim duzen|kriter|kopek|kopegim|veteriner|kedi|kedim|kres|anaokul|ilkokul|ortaokul|lise|otopark|sarj)\b", norm_q)
+    )
+    if not asks_personal_fit:
+        return None
+
+    # Targeted topic match first (pets / kids / car)
+    if re.search(r"\b(kopek|kopegim|veteriner|kedi|kedim)\b", norm_q):
+        pet_card = next((c for c in cards if c.get("id") in {"pet_dog", "pet_cat"}), None)
+        if pet_card:
+            return f"{name} tarafında evcil hayvan açısından tablo şöyle: {pet_card['summary']}" + (
+                f" {pet_card['note']}" if pet_card.get("note") else ""
+            )
+
+    if re.search(r"\b(kres|anaokul|ilkokul|ortaokul|lise|cocuk|okul)\b", norm_q):
+        edu_cards = [c for c in cards if str(c.get("id", "")).startswith("edu_")]
+        if edu_cards:
+            return f"{name} çevresinde çocuk ve okul tarafında gördüğümüz şu: " + " ".join(c["summary"] for c in edu_cards[:2])
+
+    if re.search(r"\b(otopark|arac|sarj)\b", norm_q):
+        car_card = next((c for c in cards if c.get("id") == "commute_car"), None)
+        if car_card:
+            return f"Araç ve park konusunda {name} için durum şöyle: {car_card['summary']}"
+
+    # General personal fit answer
+    parts = [personal_assessment.get("verdict_summary") or f"{name} senin düzeninle genel olarak değerlendirildi."]
+    if rent_ctx.get("explanation"):
+        parts.append(rent_ctx["explanation"])
+    if warnings:
+        parts.append(f"Özellikle dikkat etmen gereken nokta: {warnings[0]['title']} — {warnings[0]['message']}")
+    elif cards:
+        parts.append(cards[0]["summary"])
+    return " ".join(parts)
+
+
+def offline_reply(
+    record: dict,
+    assessment: dict,
+    question: str,
+    history: list[dict],
+    personal_assessment: dict | None = None,
+) -> dict:
     """Natural, reference-free local resident fallback when no LLM provider key is configured."""
     name = short_place_name(record.get("name", ""))
     district = record.get("district", "")
@@ -866,10 +982,15 @@ def offline_reply(record: dict, assessment: dict, question: str, history: list[d
     briefing = assessment.get("briefing") or {}
     calc = assessment.get("calculation") or {}
     scores = calc.get("scores") or {c["category"]: c.get("score") for c in assessment.get("categories", [])}
-    suggestions = build_follow_up_suggestions(record, assessment, question, history)
+    suggestions = build_follow_up_suggestions(
+        record, assessment, question, history, personal_assessment=personal_assessment
+    )
 
     terms = words(question)
     norm = normalized_text(question)
+
+    if personal_ans := _offline_personal_talk(name, personal_assessment, norm):
+        return {"answer": personal_ans, "sources": [], "suggestions": suggestions}
 
     # 1. Greetings & casual check-ins
     if terms <= {"selam", "merhaba", "hey", "kanka", "hocam", "abi", "abla", "iyi", "gunler", "aksamlar", "naber", "nasilsin", "slm", "mrb"}:

@@ -30,6 +30,8 @@ export default function PersonalizedPanel({
   placeName,
   profile,
   data,
+  briefing = null,
+  briefingLoading = false,
   loading,
   error,
   onOpenSurvey,
@@ -278,6 +280,38 @@ export default function PersonalizedPanel({
                 ))}
               </div>
             </>
+          )}
+
+          {(briefing || data.briefing) && (
+            <div className="m5-briefing-grid" data-testid="m5-personal-briefing">
+              <div className="m5-briefing-cell">
+                <div className="m5-briefing-head">
+                  <span className="m5-cal-label">Senin için karar özeti</span>
+                  <span className="m5-briefing-source">
+                    {briefingLoading
+                      ? 'Özet güncelleniyor…'
+                      : (briefing || data.briefing).mode === 'ai'
+                        ? 'Kaynaklı AI özeti'
+                        : 'Kural tabanlı özet'}
+                  </span>
+                </div>
+                <p className="m5-briefing-prose">
+                  {(briefing || data.briefing).decision_summary}
+                </p>
+              </div>
+
+              <div className="m5-briefing-cell">
+                <span className="m5-cal-label">Taşınmadan önce kontrol et</span>
+                <ol className="m5-checklist">
+                  {((briefing || data.briefing).before_moving_checklist || []).map((item, idx) => (
+                    <li key={`chk-${idx}`}>
+                      <span className="m5-checklist-num">0{idx + 1}</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
           )}
 
           <div className="m5-foot">

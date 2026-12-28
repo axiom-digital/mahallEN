@@ -7,7 +7,7 @@ import {
   profilePayloadForApi,
   savePersonalProfile,
 } from '../personalProfile.mjs';
-import { fetchPersonalizedReport } from '../services/places';
+import { fetchPersonalizedBriefing, fetchPersonalizedReport } from '../services/places';
 import ReportChat from './ReportChat';
 import PersonalSurveyModal from './PersonalSurveyModal';
 import NeighborhoodGuide from './report/NeighborhoodGuide';
@@ -37,6 +37,8 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   const [airDetailsOpen, setAirDetailsOpen] = useState(false);
   const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
   const [personalizedData, setPersonalizedData] = useState(null);
+  const [personalBriefing, setPersonalBriefing] = useState(null);
+  const [personalBriefingLoading, setPersonalBriefingLoading] = useState(false);
   const [personalLoading, setPersonalLoading] = useState(false);
   const [personalError, setPersonalError] = useState('');
   const [surveyOpen, setSurveyOpen] = useState(false);
@@ -46,6 +48,7 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   useEffect(() => {
     if (!personalProfile || !report.slug) {
       setPersonalizedData(null);
+      setPersonalBriefing(null);
       setPersonalError('');
       setPersonalLoading(false);
       return undefined;
@@ -53,11 +56,13 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
     const controller = new AbortController();
     const payload = profilePayloadForApi(personalProfile);
     setPersonalLoading(true);
+    setPersonalBriefing(null);
     setPersonalError('');
     fetchPersonalizedReport(report.slug, payload, { signal: controller.signal })
       .then((res) => {
         if (!controller.signal.aborted) {
           setPersonalizedData(res);
+          setPersonalBriefing(res?.briefing || null);
           setPersonalLoading(false);
         }
       })
@@ -68,6 +73,29 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
       });
     return () => controller.abort();
   }, [report.slug, personalProfile, personalReloadNonce]);
+
+  useEffect(() => {
+    if (activeMode !== 'personal' || !personalProfile || !report.slug || !personalizedData) {
+      setPersonalBriefingLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const payload = profilePayloadForApi(personalProfile);
+    setPersonalBriefingLoading(true);
+    fetchPersonalizedBriefing(report.slug, payload, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted && res?.decision_summary) {
+          setPersonalBriefing(res);
+          setPersonalBriefingLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setPersonalBriefingLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [activeMode, report.slug, personalProfile, personalizedData]);
 
   const handleSavePersonalProfile = useCallback((nextProfile) => {
     const saved = savePersonalProfile(nextProfile);
@@ -236,6 +264,8 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
           placeName={shortName}
           profile={personalProfile}
           data={personalizedData}
+          briefing={personalBriefing}
+          briefingLoading={personalBriefingLoading}
           loading={personalLoading}
           error={personalError}
           onOpenSurvey={() => setSurveyOpen(true)}
@@ -377,6 +407,7 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         name={report.name}
         district={report.district}
         city={report.city}
+        personalProfile={personalProfile}
         externalTrigger={chatTrigger}
       />
 

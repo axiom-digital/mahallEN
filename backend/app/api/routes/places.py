@@ -7,7 +7,15 @@ from app.core.database import get_db
 from app.models.report_cache import ReportCache
 from app.models.place import Place
 from app.schemas.personal import PersonalProfile
-from app.services import place_service, place_research, place_assessment, place_geography, personal_scoring, rule_scoring
+from app.services import (
+    personal_briefing,
+    personal_scoring,
+    place_assessment,
+    place_geography,
+    place_research,
+    place_service,
+    rule_scoring,
+)
 from app.services.cache_service import get_cached_report, set_cached_report
 from app.services.research_progress import track
 
@@ -152,8 +160,7 @@ def _ensure_lifestyle_pois(db: Session, slug: str, report: dict) -> tuple[dict, 
     return updated, bool(pois)
 
 
-@router.post("/{identity}/personalized")
-def personalized_report(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+def _load_report_for_personal(db: Session, identity: str) -> tuple[dict, bool]:
     require_place(db, identity)
     slug = "place:" + identity
     cached = get_cached_report(db, slug, increment_hit=False)
@@ -171,11 +178,35 @@ def personalized_report(identity: str, profile: PersonalProfile, db: Session = D
         summarized_base = raw_report
     report = _ensure_air_quality(db, slug, summarized_base)
     report, backfilled = _ensure_lifestyle_pois(db, slug, report)
-    summarized = place_assessment.with_score_summary(report)
-    return personal_scoring.evaluate_personalized_report(
+    return place_assessment.with_score_summary(report), backfilled
+
+
+@router.post("/{identity}/personalized")
+def personalized_report(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+    summarized, backfilled = _load_report_for_personal(db, identity)
+    evaluated = personal_scoring.evaluate_personalized_report(
         summarized,
         profile,
         poi_backfilled=backfilled,
+    )
+    evaluated["briefing"] = personal_briefing.build_rule_briefing(evaluated, profile)
+    return evaluated
+
+
+@router.post("/{identity}/personalized/briefing")
+def personalized_briefing_endpoint(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+    summarized, backfilled = _load_report_for_personal(db, identity)
+    evaluated = personal_scoring.evaluate_personalized_report(
+        summarized,
+        profile,
+        poi_backfilled=backfilled,
+    )
+    return personal_briefing.get_or_build_personal_briefing(
+        db,
+        identity,
+        summarized.get("reference_date"),
+        evaluated,
+        profile,
     )
 
 

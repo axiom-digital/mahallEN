@@ -4,11 +4,22 @@ from statistics import median
 from app.services.rule_scoring import age
 
 
-TYPE_LABELS = {"cafe": "Kafe", "restaurant": "Restoran", "fast_food": "Yeme içme",
+TYPE_LABELS = {
+    "cafe": "Kafe", "restaurant": "Restoran", "fast_food": "Yeme içme",
     "bar": "Bar", "pub": "Pub", "nightclub": "Gece kulübü", "live_music": "Canlı müzik",
-    "bakery": "Fırın", "fitness_centre": "Spor salonu", "sports_centre": "Spor alanı", "supermarket": "Market", "convenience": "Market", "marketplace": "Pazar",
-    "park": "Park", "playground": "Oyun alanı", "community_centre": "Kültür merkezi",
-    "arts_centre": "Sanat merkezi", "cinema": "Sinema", "theatre": "Tiyatro", "library": "Kütüphane"}
+    "bakery": "Fırın", "fitness_centre": "Spor salonu", "sports_centre": "Spor alanı",
+    "swimming_pool": "Yüzme havuzu", "pitch": "Spor sahası",
+    "supermarket": "Market", "convenience": "Market", "marketplace": "Pazar",
+    "park": "Park", "dog_park": "Köpek parkı", "playground": "Oyun alanı",
+    "community_centre": "Kültür merkezi", "arts_centre": "Sanat merkezi",
+    "cinema": "Sinema", "theatre": "Tiyatro", "library": "Kütüphane",
+    "pharmacy": "Eczane", "clinic": "Sağlık merkezi", "doctors": "Klinik", "hospital": "Hastane",
+    "school": "Okul", "kindergarten": "Anaokulu / Kreş", "childcare": "Kreş",
+    "college": "Yüksekokul / Kolej", "university": "Üniversite",
+    "veterinary": "Veteriner", "pet": "Petshop",
+    "parking": "Otopark", "charging_station": "EV Şarj İstasyonu",
+    "coworking_space": "Ortak Çalışma Alanı",
+}
 
 
 def money(value):
@@ -78,7 +89,8 @@ def build_briefing(record, calculation):
     routes = [{"code": r.get("code"), "route": r.get("route"), "local_evidence": r.get("localEvidence"), "timetable": r.get("timetable", []),
         "sources": [{"url": s["url"], "title": s.get("publisher") or s.get("title") or "Hat kaynağı"} for s in r.get("sources", [])[:2]]}
         for r in record.get("routes", []) if (r.get("officialHeadingVerified") or r.get("mapRouteVerified")) and "kontrol edilmeli" not in r.get("localEvidence", "")]
-    venues = [{"id": v.get("id", v["name"]), "name": v["name"], "kind": TYPE_LABELS.get(v.get("type"), "Mekân"),
+    venues = [{"id": v.get("id", v["name"]), "name": v["name"], "type": v.get("type"), "subkind": v.get("subkind"),
+        "kind": TYPE_LABELS.get(v.get("type"), "Mekân"), "distance_m": v.get("distance_m"),
         "address": v.get("address"), "scope": v.get("scope"), "lat": v.get("lat"), "lon": v.get("lon"),
         "sources": [{"url": s["url"], "title": s.get("publisher") or s.get("title") or "Mekân kaynağı"} for s in v.get("sources", [])[:2]]}
         for v in record.get("venues", []) if v.get("scope") != "nearby" and v.get("sources")]

@@ -5,11 +5,14 @@ from threading import BoundedSemaphore, Lock
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.neighborhoods import router as neighborhoods_router
 from app.api.routes.places import router as places_router
 from app.api.routes.report_chat import router as report_chat_router
 from app.core.config import settings
 from app.core.database import Base, _create_db_engine, create_session_factory
+from app.models import user as _user_models  # noqa: F401
+from app.services.auth_service import seed_demo_accounts
 from app.services.place_service import prewarm_saved
 from app.services.seed_service import seed_initial_data
 
@@ -24,6 +27,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
             Base.metadata.create_all(bind=engine)
             with application.state.session_factory() as db:
                 seed_initial_data(db)
+                seed_demo_accounts(db)
                 prewarm_saved(db, settings.REPORT_CACHE_TTL_SECONDS)
             yield
         finally:
@@ -51,10 +55,11 @@ def create_app(database_url: str | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "X-AI-Refresh-Token"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "Authorization", "X-AI-Refresh-Token"],
         expose_headers=["X-Cache", "X-Cache-Hits", "Retry-After"],
     )
+    application.include_router(auth_router, prefix="/api/v1")
     application.include_router(neighborhoods_router, prefix="/api/v1")
     application.include_router(places_router, prefix="/api/v1")
     application.include_router(report_chat_router, prefix="/api/v1")

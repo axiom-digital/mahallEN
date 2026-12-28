@@ -6,8 +6,10 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.report_cache import ReportCache
 from app.models.place import Place
+from app.models.user import User
 from app.schemas.personal import PersonalProfile
 from app.services import (
+    auth_service,
     personal_briefing,
     personal_scoring,
     place_assessment,
@@ -182,7 +184,13 @@ def _load_report_for_personal(db: Session, identity: str) -> tuple[dict, bool]:
 
 
 @router.post("/{identity}/personalized")
-def personalized_report(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+def personalized_report(
+    identity: str,
+    profile: PersonalProfile,
+    user: User | None = Depends(auth_service.get_optional_user),
+    db: Session = Depends(get_db),
+):
+    access = auth_service.authorize_personal_access(db, user, identity, consume_trial=True)
     summarized, backfilled = _load_report_for_personal(db, identity)
     evaluated = personal_scoring.evaluate_personalized_report(
         summarized,
@@ -190,11 +198,18 @@ def personalized_report(identity: str, profile: PersonalProfile, db: Session = D
         poi_backfilled=backfilled,
     )
     evaluated["briefing"] = personal_briefing.build_rule_briefing(evaluated, profile)
+    evaluated["access"] = access
     return evaluated
 
 
 @router.post("/{identity}/personalized/briefing")
-def personalized_briefing_endpoint(identity: str, profile: PersonalProfile, db: Session = Depends(get_db)):
+def personalized_briefing_endpoint(
+    identity: str,
+    profile: PersonalProfile,
+    user: User | None = Depends(auth_service.get_optional_user),
+    db: Session = Depends(get_db),
+):
+    auth_service.authorize_personal_access(db, user, identity, consume_trial=False)
     summarized, backfilled = _load_report_for_personal(db, identity)
     evaluated = personal_scoring.evaluate_personalized_report(
         summarized,

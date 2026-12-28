@@ -492,6 +492,77 @@
   color: #63665a;
 }
 
+/* Personalized Editorial Decision Briefing & Before-Moving Checklist */
+.m5-briefing-grid {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  border-top: 1px solid #b5b5a8;
+  border-left: 1px solid #b5b5a8;
+  background: #f8f7ef;
+}
+
+.m5-briefing-cell {
+  padding: 18px 20px;
+  border-right: 1px solid #b5b5a8;
+  border-bottom: 1px solid #b5b5a8;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.m5-briefing-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.m5-briefing-source {
+  font: 500 10.5px/1.2 var(--mono);
+  color: #686b5f;
+}
+
+.m5-briefing-prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.62;
+  color: #242820;
+}
+
+.m5-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.m5-checklist li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dashed #cfcfc2;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #2c3027;
+}
+
+.m5-checklist li:first-child {
+  padding-top: 2px;
+}
+
+.m5-checklist li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.m5-checklist-num {
+  font: 650 11px/1.5 var(--mono);
+  color: #686b5f;
+}
+
 /* ==========================================================================
    PERSONAL SURVEY MODAL — QUIET SWISS FIELD SHEET DIALOG
    ========================================================================== */
@@ -799,7 +870,8 @@
 
 @media (max-width: 1040px) {
   .m5-cal-strip,
-  .m5-criteria-grid {
+  .m5-criteria-grid,
+  .m5-briefing-grid {
     grid-template-columns: 1fr;
   }
 

@@ -60,3 +60,13 @@ export async function askReport(id, question, history, { signal } = {}) {
   });
   return result.data;
 }
+
+export async function fetchPersonalizedReport(id, profile, { signal } = {}) {
+  const result = await request(`/${encodeURIComponent(id)}/personalized`, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  });
+  return result.data;
+}

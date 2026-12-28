@@ -74,6 +74,7 @@ function buildShortTakeaway(airQuality) {
 export default function AirQualityCard({
   airQuality,
   impact,
+  personalImpact = null,
   activeMode = 'general',
   expanded: controlledExpanded,
   onToggle,
@@ -85,7 +86,17 @@ export default function AirQualityCard({
   if (!airQuality || typeof airQuality.eaqi_avg !== 'number') return null;
 
   const tone = statusTone(airQuality.status_level);
-  const modeImpact = activeAirImpact(impact, activeMode);
+  const modeImpact =
+    activeMode === 'personal' && personalImpact
+      ? {
+          label: 'Sana özel uyum',
+          pct: personalImpact.pct,
+          pctLabel: personalImpact.pct_label,
+          base: personalImpact.base,
+          delta: personalImpact.delta,
+          final: personalImpact.final,
+        }
+      : activeAirImpact(impact, activeMode);
   const docsHref = safeHref(airQuality.url);
 
   const metrics = [

@@ -70,6 +70,11 @@ class Settings:
         "1",
         "yes",
     )
+    LIFESTYLE_POI_LIVE_BACKFILL: bool = os.getenv("LIFESTYLE_POI_LIVE_BACKFILL", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
 
     @property
     def cors_origins(self) -> List[str]:

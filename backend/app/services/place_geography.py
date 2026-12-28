@@ -24,9 +24,17 @@ OPEN_METEO_AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-qual
 OPEN_METEO_AIR_QUALITY_DOCS_URL = "https://open-meteo.com/en/docs/air-quality-api"
 ALLOWED_VENUE_TYPES = {
     "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub", "live_music",
-    "bakery", "fitness_centre", "sports_centre", "supermarket", "convenience",
-    "marketplace", "park", "playground", "community_centre", "arts_centre",
-    "cinema", "theatre", "library", "pharmacy", "school", "clinic", "doctors",
+    "bakery", "fitness_centre", "sports_centre", "swimming_pool", "pitch",
+    "supermarket", "convenience", "marketplace", "park", "dog_park", "playground",
+    "community_centre", "arts_centre", "cinema", "theatre", "library",
+    "pharmacy", "school", "kindergarten", "childcare", "college", "university",
+    "clinic", "doctors", "hospital", "veterinary", "pet",
+    "parking", "charging_station", "coworking_space",
+}
+LIFESTYLE_POI_TYPES = {
+    "veterinary", "dog_park", "pet", "kindergarten", "childcare",
+    "school", "college", "university", "hospital", "clinic", "doctors",
+    "parking", "charging_station", "coworking_space", "swimming_pool", "pitch",
 }
 PHOTON_TAG_QUERIES = [
     ("kafe", "amenity:cafe"),
@@ -41,8 +49,39 @@ PHOTON_TAG_QUERIES = [
     ("fırın", "shop:bakery"),
     ("eczane", "amenity:pharmacy"),
     ("okul", "amenity:school"),
+    ("anaokulu", "amenity:kindergarten"),
+    ("veteriner", "amenity:veterinary"),
+    ("hastane", "amenity:hospital"),
     ("sağlık", "amenity:clinic"),
+    ("otopark", "amenity:parking"),
 ]
+
+
+def classify_school_subkind(vtype: str | None, name: str | None) -> str | None:
+    """Rule-based Turkish education level classifier using OSM tags and school name."""
+    vt = (vtype or "").strip().casefold()
+    raw_name = (name or "").strip()
+    lower = raw_name.replace("İ", "i").replace("I", "ı").casefold()
+    if vt in {"kindergarten", "childcare"}:
+        return "preschool"
+    if vt == "university":
+        return "university"
+    is_edu_type = vt in {"school", "college"}
+    if not is_edu_type and not re.search(
+        r"\b(?:anaokulu|kreş|ilkokul|ilköğretim|ortaokul|lise|kolej)\w*", lower
+    ):
+        return None
+    if re.search(r"anaokul|kreş|gündüz\s+bakımevi|çocuk\s+(?:evi|yuvası)|okul\s+öncesi", lower):
+        return "preschool"
+    if re.search(r"ilkokul|ilköğretim", lower):
+        return "primary"
+    if re.search(r"ortaokul", lower):
+        return "middle"
+    if re.search(r"lise|fen\s+lisesi|anadolu\s+lisesi|mesleki\s+ve\s+teknik", lower):
+        return "high"
+    if is_edu_type:
+        return "general_school"
+    return None
 PHOTON_FALLBACK_QUERIES = [
     ("a", "amenity:cafe"),
     ("a", "amenity:restaurant"),
@@ -151,27 +190,45 @@ def _parse_overpass_elements(elements, point, scope):
         if not tags.get("name") or not all(isinstance(position.get(k), (int, float)) for k in ("lat", "lon")):
             continue
         # Catch a wrong same-name administrative area rather than importing distant POIs.
-        max_km = 10 if scope == "osm_administrative_area" else 1.2
-        if distance_km(point["lat"], point["lon"], position["lat"], position["lon"]) > max_km:
+        max_km = 10 if scope == "osm_administrative_area" else 1.5
+        dist_km = distance_km(point["lat"], point["lon"], position["lat"], position["lon"])
+        if dist_km > max_km:
+            continue
+        vtype = tags.get("amenity") or tags.get("leisure") or tags.get("shop") or (
+            "coworking_space" if tags.get("office") == "coworking" else None
+        )
+        if vtype not in ALLOWED_VENUE_TYPES:
             continue
         url = f'https://www.openstreetmap.org/{row["type"]}/{row["id"]}'
-        venues.append({"id": f'osm:{row["type"]}:{row["id"]}', "name": tags["name"],
-            "type": tags.get("amenity") or tags.get("leisure") or tags.get("shop"),
-            "lat": position["lat"], "lon": position["lon"], "scope": scope,
+        entry = {
+            "id": f'osm:{row["type"]}:{row["id"]}',
+            "name": tags["name"],
+            "type": vtype,
+            "lat": position["lat"],
+            "lon": position["lon"],
+            "distance_m": int(round(dist_km * 1000)),
+            "scope": scope,
             "address": " ".join(tags[k] for k in ("addr:street", "addr:housenumber") if tags.get(k)) or None,
-            "sources": [{"url": url, "publisher": "OpenStreetMap · ODbL-1.0"}]})
-    return venues[:150]
+            "sources": [{"url": url, "publisher": "OpenStreetMap · ODbL-1.0"}],
+        }
+        subkind = classify_school_subkind(vtype, tags["name"])
+        if subkind:
+            entry["subkind"] = subkind
+        venues.append(entry)
+    return venues[:180]
 
 
-def _osm_map_data(point):
+def _osm_map_data(point, *, timeout=12):
     """Fetch ODbL-1.0 venues and transit routes directly from official OSM 0.6 map XML bbox."""
     allowed_am = {
         "cafe", "restaurant", "fast_food", "bar", "pub", "nightclub",
         "cinema", "theatre", "library", "community_centre", "arts_centre",
-        "pharmacy", "school", "clinic", "doctors",
+        "pharmacy", "school", "kindergarten", "childcare", "college", "university",
+        "clinic", "doctors", "hospital", "veterinary",
+        "parking", "charging_station", "coworking_space",
     }
-    allowed_le = {"park", "sports_centre", "fitness_centre", "playground"}
-    allowed_sh = {"supermarket", "convenience", "bakery"}
+    allowed_le = {"park", "dog_park", "sports_centre", "fitness_centre", "playground", "swimming_pool", "pitch"}
+    allowed_sh = {"supermarket", "convenience", "bakery", "pet"}
     transit_modes = {
         "subway": ("metro", 0),
         "light_rail": ("hafif raylı / metro", 1),
@@ -190,6 +247,18 @@ def _osm_map_data(point):
             return tags["leisure"]
         if tags.get("shop") in allowed_sh:
             return tags["shop"]
+        if tags.get("office") == "coworking":
+            return "coworking_space"
+        return None
+
+    def _venue_name(tags, vtype):
+        name = (tags.get("name") or "").strip()
+        if name:
+            return name
+        if vtype == "dog_park":
+            return "Köpek Parkı"
+        if vtype == "charging_station" and tags.get("operator"):
+            return f"{tags['operator'].strip()} Şarj İstasyonu"
         return None
 
     def _make_venue(elem_type, eid, name, vtype, vlat, vlon, tags):
@@ -197,16 +266,21 @@ def _osm_map_data(point):
         if dist_km > 1.5:
             return None
         addr = " ".join(tags[k] for k in ("addr:street", "addr:housenumber") if tags.get(k)) or None
-        return dist_km, {
+        venue = {
             "id": f"osm:{elem_type}:{eid}",
             "name": name,
             "type": vtype,
             "lat": round(vlat, 6),
             "lon": round(vlon, 6),
+            "distance_m": int(round(dist_km * 1000)),
             "scope": "reference_radius",
             "address": addr,
             "sources": [{"url": f"https://www.openstreetmap.org/{elem_type}/{eid}", "publisher": "OpenStreetMap · ODbL-1.0"}],
         }
+        subkind = classify_school_subkind(vtype, name)
+        if subkind:
+            venue["subkind"] = subkind
+        return dist_km, venue
 
     def _fetch_bbox(client, d):
         lat, lon = point["lat"], point["lon"]
@@ -229,18 +303,18 @@ def _osm_map_data(point):
                 continue
             node_coords[nid] = (nlat, nlon)
             tags = {t.attrib["k"]: t.attrib["v"] for t in node.findall("tag") if "k" in t.attrib and "v" in t.attrib}
-            vname = tags.get("name")
-            vtype = _venue_type(tags) if vname else None
-            if vtype:
+            vtype = _venue_type(tags)
+            vname = _venue_name(tags, vtype) if vtype else None
+            if vtype and vname:
                 built = _make_venue("node", nid, vname, vtype, nlat, nlon, tags)
                 if built:
                     candidates.append(built)
         for way in root.findall("way"):
             wid = way.attrib.get("id")
             tags = {t.attrib["k"]: t.attrib["v"] for t in way.findall("tag") if "k" in t.attrib and "v" in t.attrib}
-            vname = tags.get("name")
-            vtype = _venue_type(tags) if vname else None
-            if not vtype:
+            vtype = _venue_type(tags)
+            vname = _venue_name(tags, vtype) if vtype else None
+            if not (vtype and vname):
                 continue
             pts = [node_coords[nd.attrib["ref"]] for nd in way.findall("nd") if nd.attrib.get("ref") in node_coords]
             if pts:
@@ -265,17 +339,17 @@ def _osm_map_data(point):
         per_type = {}
         for dist_km, venue in deduped:
             vtype = venue["type"]
-            if per_type.get(vtype, 0) < 3:
+            if per_type.get(vtype, 0) < 4:
                 picked.append(venue)
                 picked_ids.add(venue["id"])
                 per_type[vtype] = per_type.get(vtype, 0) + 1
-                if len(picked) >= 150:
+                if len(picked) >= 180:
                     break
-        if len(picked) < 150:
+        if len(picked) < 180:
             for _, venue in deduped:
                 if venue["id"] not in picked_ids:
                     picked.append(venue)
-                    if len(picked) >= 150:
+                    if len(picked) >= 180:
                         break
 
         route_candidates = []
@@ -311,7 +385,7 @@ def _osm_map_data(point):
         routes = [item[2] for item in route_candidates[:25]]
         return picked, routes
 
-    with httpx.Client(timeout=12) as client:
+    with httpx.Client(timeout=timeout) as client:
         used_d = 0.0045
         result = _fetch_bbox(client, 0.0045)
         if result is None:
@@ -379,7 +453,8 @@ def _photon_venues(point):
                 lon, lat = coords[0], coords[1]
                 if not (isinstance(lat, (int, float)) and isinstance(lon, (int, float))):
                     continue
-                if distance_km(point["lat"], point["lon"], lat, lon) > 1.2:
+                dist_km = distance_km(point["lat"], point["lon"], lat, lon)
+                if dist_km > 1.5:
                     continue
                 osm_type = {"N": "node", "W": "way", "R": "relation"}.get(str(props.get("osm_type", "")).upper(), "node")
                 key = (osm_type, osm_id)
@@ -391,16 +466,21 @@ def _photon_venues(point):
                 raw_val = props.get("osm_value")
                 kind = raw_val if raw_val in ALLOWED_VENUE_TYPES else default_kind
                 address = " ".join(str(props[k]) for k in ("street", "housenumber") if props.get(k)) or None
-                venues.append({
+                entry = {
                     "id": f"osm:{osm_type}:{osm_id}",
                     "name": name,
                     "type": kind,
                     "lat": lat,
                     "lon": lon,
+                    "distance_m": int(round(dist_km * 1000)),
                     "scope": "reference_radius",
                     "address": address,
                     "sources": [{"url": f"https://www.openstreetmap.org/{osm_type}/{osm_id}", "publisher": "OpenStreetMap · ODbL-1.0"}],
-                })
+                }
+                subkind = classify_school_subkind(kind, name)
+                if subkind:
+                    entry["subkind"] = subkind
+                venues.append(entry)
 
     with httpx.Client(timeout=4) as client:
         query_batch(client, PHOTON_TAG_QUERIES)
@@ -409,7 +489,7 @@ def _photon_venues(point):
 
     if ok_responses == 0 and last_error is not None:
         raise last_error
-    return venues[:150]
+    return venues[:180]
 
 
 def osm_geography(target, point):
@@ -438,9 +518,9 @@ def osm_geography(target, point):
 
     radius_query = (
         f'[out:json][timeout:5];('
-        f'nwr(around:900,{point["lat"]},{point["lon"]})["name"]["amenity"~"^(cafe|restaurant|fast_food|bar|pub|nightclub|cinema|theatre|library|community_centre|arts_centre)$"];'
-        f'nwr(around:900,{point["lat"]},{point["lon"]})["name"]["leisure"~"^(park|sports_centre|fitness_centre|playground)$"];'
-        f'nwr(around:900,{point["lat"]},{point["lon"]})["name"]["shop"~"^(supermarket|convenience|bakery)$"];);out center tags 120;'
+        f'nwr(around:1200,{point["lat"]},{point["lon"]})["name"]["amenity"~"^(cafe|restaurant|fast_food|bar|pub|nightclub|cinema|theatre|library|community_centre|arts_centre|school|kindergarten|childcare|college|university|veterinary|hospital|clinic|doctors|pharmacy|parking|charging_station|coworking_space)$"];'
+        f'nwr(around:1200,{point["lat"]},{point["lon"]})["leisure"~"^(park|dog_park|sports_centre|fitness_centre|playground|swimming_pool|pitch)$"];'
+        f'nwr(around:1200,{point["lat"]},{point["lon"]})["name"]["shop"~"^(supermarket|convenience|bakery|pet)$"];);out center tags 180;'
     )
     headers = {"User-Agent": "MahallEN/1.0 (+https://github.com/axiom-digital/mahallEN)"}
     with httpx.Client(timeout=5) as client:
@@ -468,6 +548,27 @@ def osm_geography(target, point):
 def osm_venues(target, point):
     """Fetch bounded OSM venues for backward compatibility."""
     return osm_geography(target, point)[0]
+
+
+def lifestyle_pois_for(lat, lon, *, timeout=6):
+    """Lazily fetch extended OSM lifestyle POIs around a coordinate for cached report backfill."""
+    try:
+        lat_f, lon_f = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return []
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)) or (lat_f == 0 and lon_f == 0):
+        return []
+    point = {"lat": lat_f, "lon": lon_f}
+    try:
+        venues, _ = _osm_map_data(point, timeout=timeout)
+        if venues:
+            return venues
+    except (httpx.HTTPError, ValueError, ET.ParseError):
+        pass
+    try:
+        return _photon_venues(point)
+    except (httpx.HTTPError, ValueError):
+        return []
 
 
 def air_quality_status(eaqi_avg):

@@ -226,22 +226,19 @@ Her fazın sonunda sistem **bağımsız olarak çalışır, test edilir ve demo 
 
 ---
 
-### Faz 3 — Kullanıcı Hesabı ve Gerçek `MahallEN Plus` Katmanı
+### Faz 3 — Kullanıcı Hesabı ve Gerçek `MahallEN Plus` Katmanı *(Tamamlandı)*
 > *Hedef: Gerçek Authentication + Authorization (`free` vs `plus`), profilin DB'de kalıcı saklanması ve sunumda 1 saniyede çalışan Demo Hesapları.*
 
 **Görevler:**
-- [ ] **Veritabanı Modelleri:** `backend/app/models/user.py` — `User` (`id`, `email`, `name`, `password_hash`, `plan: free | plus`, `personal_profile_json`, `free_personal_uses`, `created_at`) ve `UserSession` (`token_hash`, `user_id`, `expires_at`) tabloları (SQLite + PostgreSQL uyumlu, harici ağır bağımlılık gerektirmez).
-- [ ] **Auth & Plan API (`backend/app/api/routes/auth.py`):**
-  * `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
-  * `PUT /api/v1/me/profile` (anket profilini DB'ye kaydet & `localStorage` ile senkronize et)
-  * `POST /api/v1/me/upgrade` (simüle edilmiş **MahallEN Plus** yükseltme / demo plan geçişi)
-- [ ] **Sunum İçin Tek Tıkla Demo Hesapları:** Uygulama başlarken (`seed_service.py`, dev/demo ortamında) iki hazır hesap seed edilir:
-  * `demo-free@mahallen.app` (`plan: "free"`, anket boş)
-  * `demo-plus@mahallen.app` (`plan: "plus"`, örnek profil kayıtlı)
-  * Login modalında tek tıkla **`Demo Free ile Gir`** ve **`Demo Plus ile Gir`** butonları bulunur (gerçek login endpoint'ini çağırır, sunumda şifre yazma derdini sıfırlar).
-- [ ] **Gerçek Backend Yetki Kontrolü:** `POST /api/v1/places/{identity}/personalized` endpoint'i kullanıcının `plan` değerini ve ücretsiz deneme hakkını (`free_personal_uses < 1`) kontrol eder; hak dolduysa kilitli önizleme + `MahallEN Plus` yükseltme ekranı gösterir.
-- [ ] **Frontend Auth & Paywall UI:** Üst barda kullanıcı menüsü (`Free` / `Plus` rozeti), sade Login/Register modalı + Demo hızlı giriş butonları ve şık **MahallEN Plus** yükseltme kartı.
-- [ ] Auth, yetki kontrolü (403/preview), demo hesap seed ve profil senkronizasyon testlerini yaz.
+- [x] **Veritabanı Modelleri:** `backend/app/models/user.py` — `User` (`id`, `email`, `name`, `password_hash`, `plan: free | plus`, `personal_profile`, `trial_place_ids`, `is_demo`, `created_at`) ve `UserSession` (`token_hash`, `user_id`, `expires_at`) tabloları (SQLite + PostgreSQL uyumlu, stdlib `scrypt` ile harici bağımlılık yok).
+- [x] **Auth & Plan API (`backend/app/api/routes/auth.py`):**
+  * `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/demo`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
+  * `PUT /api/v1/me/profile` & `DELETE /api/v1/me/profile` (anket profilini DB'ye kaydet & `localStorage` ile senkronize et)
+  * `POST /api/v1/me/plan` (simüle edilmiş **MahallEN Plus** yükseltme / demo plan geçişi)
+- [x] **Sunum İçin Tek Tıkla Demo Hesapları:** Uygulama başlarken (`auth_service.seed_demo_accounts`, `DEMO_AUTH_ENABLED=True`) iki hazır hesap seed edilir (`demo-free@mahallen.app` ve `demo-plus@mahallen.app`); login modalında tek tıkla **`Demo Free ile gir`** ve **`Demo Plus ile gir`** butonları bulunur.
+- [x] **Gerçek Backend Yetki Kontrolü:** `POST /api/v1/places/{identity}/personalized` ve `/briefing` uçları kullanıcının `plan` değerini ve 1 ücretsiz mahalle deneme hakkını kontrol eder; misafire `401 (auth_required)`, hakkı dolan Free kullanıcıya `403 (plus_required)` döner.
+- [x] **Frontend Auth & Paywall UI:** Üst barda kullanıcı menüsü (`Free` / `Plus`), sade `AuthModal` + Demo hızlı giriş butonları ve `PlusUpgradeModal` plan karşılaştırma penceresi.
+- [x] Auth, yetki kontrolü (`401` / `403`), 1 deneme hakkı, simüle yükseltme, demo hesap seed ve profil senkronizasyon testlerini yaz (`backend/tests/test_auth_plus.py`).
 
 ---
 

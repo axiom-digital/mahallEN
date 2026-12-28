@@ -5,6 +5,8 @@ import { normalizeScoreValue } from '../ScoreCard';
 export default function CompareOverview({
   data1,
   data2,
+  personal1 = null,
+  personal2 = null,
 }) {
   return (
     <section className="grid gap-5 lg:grid-cols-12">
@@ -36,13 +38,16 @@ export default function CompareOverview({
 
         <div className="space-y-4">
           {[
+            ...(personal1 || personal2
+              ? [{ key: 'personal', label: 'Sana Özel (M5)', get: (_, side) => (side === 1 ? personal1?.overall_score : personal2?.overall_score) }]
+              : []),
             { key: 'overall', label: 'Genel Skor', get: (d) => d?.scores?.overall_livability },
             { key: 'students', label: 'Öğrenci', get: (d) => d?.suitability?.students },
             { key: 'families', label: 'Aile', get: (d) => d?.suitability?.families },
             { key: 'professionals', label: 'Çalışan', get: (d) => d?.suitability?.professionals },
           ].map((row) => {
-            const v1 = normalizeScoreValue(row.get(data1));
-            const v2 = normalizeScoreValue(row.get(data2));
+            const v1 = normalizeScoreValue(row.get(data1, 1));
+            const v2 = normalizeScoreValue(row.get(data2, 2));
             const diff = v1 !== null && v2 !== null ? v1 - v2 : null;
 
             return (

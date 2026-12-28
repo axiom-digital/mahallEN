@@ -5,10 +5,14 @@ import ScoreChannel from './comparison/ScoreChannel';
 import AppShell from './AppShell';
 import { navigate } from '../navigation.mjs';
 import CompareOverview from './comparison/CompareOverview';
+import ComparePersonal from './comparison/ComparePersonal';
 import CategoryComparison from './comparison/CategoryComparison';
 import CompareMeasurements from './comparison/CompareMeasurements';
 import PlaceCombobox from './comparison/PlaceCombobox';
+import PersonalSurveyModal from './PersonalSurveyModal';
 import { PHASE_LABELS, selectionFromParam, useComparisonSlot } from './comparison/comparisonData';
+import { loadSavedProfile, profilePayloadForApi, savePersonalProfile } from '../personalProfile.mjs';
+import { fetchPersonalizedReport } from '../services/places';
 
 export default function ComparisonView({
   initialSlug1 = 'kotekli',
@@ -40,6 +44,47 @@ export default function ComparisonView({
   const data1 = slot1.data;
   const data2 = slot2.data;
 
+  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const [compareMode, setCompareMode] = useState('general');
+  const [personal1, setPersonal1] = useState(null);
+  const [personal2, setPersonal2] = useState(null);
+  const [personalLoading, setPersonalLoading] = useState(false);
+  const [surveyOpen, setSurveyOpen] = useState(false);
+
+  const COMPARE_MODES = [
+    { key: 'general', label: 'Genel' },
+    { key: 'student', label: 'Öğrenci' },
+    { key: 'family', label: 'Aile' },
+    { key: 'professional', label: 'Çalışan' },
+    { key: 'personal', label: 'Sana Özel' },
+  ];
+
+  const id1 = data1?.placeId || (sel1.kind === 'place' ? sel1.id : null);
+  const id2 = data2?.placeId || (sel2.kind === 'place' ? sel2.id : null);
+
+  useEffect(() => {
+    if (!personalProfile || (!id1 && !id2)) {
+      setPersonal1(null);
+      setPersonal2(null);
+      setPersonalLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const payload = profilePayloadForApi(personalProfile);
+    setPersonalLoading(true);
+    Promise.all([
+      id1 && data1 ? fetchPersonalizedReport(id1, payload, { signal: controller.signal }).catch(() => null) : Promise.resolve(null),
+      id2 && data2 ? fetchPersonalizedReport(id2, payload, { signal: controller.signal }).catch(() => null) : Promise.resolve(null),
+    ]).then(([r1, r2]) => {
+      if (!controller.signal.aborted) {
+        setPersonal1(r1);
+        setPersonal2(r2);
+        setPersonalLoading(false);
+      }
+    });
+    return () => controller.abort();
+  }, [personalProfile, id1, id2, data1, data2]);
+
   const swapNeighborhoods = () => {
     setSel1(sel2);
     setSel2(sel1);
@@ -55,7 +100,7 @@ export default function ComparisonView({
     return data?.pilot_evidence?.categories?.[categoryKey]?.observations?.length || 0;
   };
 
-  const renderSlotHeaderCard = (slotState, selection, onPrepare, accent, testPrefix) => {
+  const renderSlotHeaderCard = (slotState, selection, onPrepare, accent, testPrefix, personalScore = null) => {
     const isEmerald = accent === 'emerald';
     const accentBar = isEmerald ? 'bg-emerald-600' : 'bg-blue-600';
 
@@ -142,7 +187,14 @@ export default function ComparisonView({
       );
     }
 
-    return <ScoreChannel report={slotState.data} side={testPrefix} />;
+    return (
+      <ScoreChannel
+        report={slotState.data}
+        side={testPrefix}
+        activeMode={compareMode}
+        personalScore={personalScore}
+      />
+    );
   };
 
   const bothReady = Boolean(data1 && data2);
@@ -192,19 +244,47 @@ export default function ComparisonView({
             resolvedData={data2 || slot2.place}
             onChange={setSel2}
           />
+
+          <div className="comparison-mode-bar" role="group" aria-label="Karşılaştırma profili">
+            {COMPARE_MODES.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                aria-pressed={compareMode === m.key}
+                onClick={() => {
+                  if (m.key === 'personal' && !personalProfile) {
+                    setSurveyOpen(true);
+                  } else {
+                    setCompareMode(m.key);
+                  }
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
         </section>
 
         <section className="channel-pair" aria-label="Mahalle puanları">
-          {renderSlotHeaderCard(slot1, sel1, prepareSlot1, 'emerald', 'left')}
-          {renderSlotHeaderCard(slot2, sel2, prepareSlot2, 'blue', 'right')}
+          {renderSlotHeaderCard(slot1, sel1, prepareSlot1, 'emerald', 'left', personal1?.overall_score ?? null)}
+          {renderSlotHeaderCard(slot2, sel2, prepareSlot2, 'blue', 'right', personal2?.overall_score ?? null)}
         </section>
 
         </div>
         <div className="comparison-panels">
         {(data1 || data2) && (
           <>
+            <ComparePersonal
+              data1={data1}
+              data2={data2}
+              personalProfile={personalProfile}
+              personal1={personal1}
+              personal2={personal2}
+              loading={personalLoading}
+              onOpenSurvey={() => setSurveyOpen(true)}
+            />
             <CategoryComparison data1={data1} data2={data2} />
-            <CompareOverview data1={data1} data2={data2} />
+            <CompareOverview data1={data1} data2={data2} personal1={personal1} personal2={personal2} />
           </>
         )}
 
@@ -238,6 +318,19 @@ export default function ComparisonView({
         )}
         </div>
       </main>
+      <PersonalSurveyModal
+        open={surveyOpen}
+        initialProfile={personalProfile}
+        onClose={() => setSurveyOpen(false)}
+        onSave={(nextProfile) => {
+          const saved = savePersonalProfile(nextProfile);
+          if (saved) {
+            setPersonalProfile(saved);
+            setCompareMode('personal');
+            setSurveyOpen(false);
+          }
+        }}
+      />
     </AppShell>
   );
 }

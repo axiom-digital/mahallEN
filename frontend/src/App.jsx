@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import AppShell from './components/AppShell';
+import PersonalSurveyModal from './components/PersonalSurveyModal';
 import { openReportPage } from './navigation.mjs';
+import { loadSavedProfile, savePersonalProfile } from './personalProfile.mjs';
 import { searchPlaces, suggestPlaces } from './services/places';
 import PlaceSearch from './station/PlaceSearch';
 import ProfileModule from './station/ProfileModule';
@@ -15,7 +17,13 @@ export default function App() {
   const saved = window.history.state?.search;
   const [input, setInput] = useState(saved?.searchInput || '');
   const [query, setQuery] = useState(saved?.searchQuery || '');
-  const [profile, setProfile] = useState(profiles[saved?.profileFilter] ? saved.profileFilter : 'general');
+  const [profile, setProfile] = useState(
+    saved?.profileFilter === 'personal' || profiles[saved?.profileFilter]
+      ? saved.profileFilter
+      : 'general'
+  );
+  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const [surveyOpen, setSurveyOpen] = useState(false);
   const [search, setSearch] = useState(emptySearch);
   const [retry, setRetry] = useState(0);
   const [directoryError, setDirectoryError] = useState(null);
@@ -97,7 +105,12 @@ export default function App() {
             />
             <small>Yerel seçki · {pilotPlaces.length} pilot mahalle</small>
           </div>
-          <ProfileModule profile={profile} onProfile={setProfile} />
+          <ProfileModule
+            profile={profile}
+            onProfile={setProfile}
+            personalProfile={personalProfile}
+            onOpenSurvey={() => setSurveyOpen(true)}
+          />
         </section>
         {query && (
           <SearchResults
@@ -112,6 +125,19 @@ export default function App() {
         {directoryError && <p className="directory-error" role="alert">{directoryError}</p>}
         <StationManual onOpen={openDirectoryPlace} />
       </main>
+      <PersonalSurveyModal
+        open={surveyOpen}
+        initialProfile={personalProfile}
+        onClose={() => setSurveyOpen(false)}
+        onSave={(nextProfile) => {
+          const savedProfile = savePersonalProfile(nextProfile);
+          if (savedProfile) {
+            setPersonalProfile(savedProfile);
+            setProfile('personal');
+            setSurveyOpen(false);
+          }
+        }}
+      />
     </AppShell>
   );
 }

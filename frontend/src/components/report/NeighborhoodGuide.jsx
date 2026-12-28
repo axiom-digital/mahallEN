@@ -12,6 +12,7 @@ import { profiles } from '../../scoring.mjs';
 import { connections, prettyDate, safetyStories } from './reportReading.mjs';
 import { activeAirImpact, statusTone } from './AirQualityCard';
 import './neighborhoodGuide.css';
+import './personalMode.css';
 
 export function DestinationList({ routes, limit }) {
   const stops = connections(routes);
@@ -83,6 +84,7 @@ const MODE_DEFS = [
   { key: 'student', code: 'M2', label: 'Öğrenci', title: 'Öğrenci Uyumu', verdictKey: 'student_verdict' },
   { key: 'family', code: 'M3', label: 'Aile', title: 'Aile Uyumu', verdictKey: 'family_verdict' },
   { key: 'professional', code: 'M4', label: 'Çalışan', title: 'Çalışan Uyumu', verdictKey: 'professional_verdict' },
+  { key: 'personal', code: 'M5', label: 'Sana Özel', title: 'Sana Özel Uyum', verdictKey: null, isPlus: true },
 ];
 
 export default function NeighborhoodGuide({
@@ -97,6 +99,9 @@ export default function NeighborhoodGuide({
   onReloadReport,
   refreshing,
   onOpenAirQuality,
+  personalProfile = null,
+  personalizedData = null,
+  onSelectPersonalMode,
 }) {
   const [focusedChannel, setFocusedChannel] = useState(null);
   const [mounted, setMounted] = useState(false);
@@ -117,8 +122,24 @@ export default function NeighborhoodGuide({
   const hazardVal = briefing.hazard?.value;
   const airQuality = briefing.air_quality?.eaqi_avg != null ? briefing.air_quality : report.air_quality;
   const airImpact = assessment.air_quality_impact || report.air_quality_impact || null;
-  const activeAqImpact = activeAirImpact(airImpact, activeMode);
-  const score = (key) => assessment.categories.find((c) => c.category === key)?.score ?? null;
+  const activeAqImpact =
+    activeMode === 'personal' && personalizedData?.air_quality_impact
+      ? {
+          label: 'Sana özel uyum',
+          pct: personalizedData.air_quality_impact.pct,
+          pctLabel: personalizedData.air_quality_impact.pct_label,
+          base: personalizedData.air_quality_impact.base,
+          delta: personalizedData.air_quality_impact.delta,
+          final: personalizedData.air_quality_impact.final,
+        }
+      : activeAirImpact(airImpact, activeMode);
+  const score = (key) => {
+    if (activeMode === 'personal' && personalizedData?.effective_category_scores) {
+      const val = personalizedData.effective_category_scores[key];
+      if (val !== undefined) return val;
+    }
+    return assessment.categories.find((c) => c.category === key)?.score ?? null;
+  };
 
   const rentGroups = (briefing.rent_types || [])
     .filter((g) => g.median != null)
@@ -130,10 +151,20 @@ export default function NeighborhoodGuide({
     student: report.suitability?.students ?? null,
     family: report.suitability?.families ?? null,
     professional: report.suitability?.professionals ?? null,
+    personal: personalizedData?.overall_score ?? null,
   };
 
   const currentModeDef = MODE_DEFS.find((m) => m.key === activeMode) || MODE_DEFS[0];
-  const currentWeights = profiles[currentModeDef.key]?.weights || profiles.general.weights;
+  const currentWeights =
+    currentModeDef.key === 'personal' && personalizedData?.weights
+      ? {
+          rent: personalizedData.weights.rent_cost ?? 0,
+          social: personalizedData.weights.social_life ?? 0,
+          news: personalizedData.weights.safety_news ?? 0,
+          hazard: personalizedData.weights.earthquake_hazard ?? 0,
+          transport: personalizedData.weights.transportation ?? 0,
+        }
+      : profiles[currentModeDef.key]?.weights || profiles.general.weights;
   const focusedDef = CHANNELS.find((ch) => ch.id === focusedChannel) || null;
 
   const targetReadout = focusedDef ? score(focusedDef.id) : modeScores[currentModeDef.key];
@@ -149,12 +180,17 @@ export default function NeighborhoodGuide({
       : null;
 
   const activeVerdictText =
-    currentModeDef.key === 'general'
-      ? assessment.score_explanation ||
-        `${assessment.coverage}/5 başlıkta doğrulanmış kaynaklarla hesaplanan mahalle özeti.`
-      : narrative[currentModeDef.verdictKey] ||
-        assessment.score_explanation ||
-        'Bu profil için kaynaklı değerlendirme özeti.';
+    currentModeDef.key === 'personal'
+      ? personalizedData?.verdict_summary ||
+        (personalProfile
+          ? 'Kişisel profilin bu mahallenin verileriyle eşleştiriliyor...'
+          : 'M5 · Sana Özel profilini oluşturduğunda mahalle senin bütçene, hane düzenine ve yakın nokta ihtiyaçlarına göre yeniden puanlanır.')
+      : currentModeDef.key === 'general'
+        ? assessment.score_explanation ||
+          `${assessment.coverage}/5 başlıkta doğrulanmış kaynaklarla hesaplanan mahalle özeti.`
+        : narrative[currentModeDef.verdictKey] ||
+          assessment.score_explanation ||
+          'Bu profil için kaynaklı değerlendirme özeti.';
 
   const ledgerFacts = {
     rent_cost: primaryRent
@@ -259,6 +295,46 @@ export default function NeighborhoodGuide({
               <span>{currentModeDef.code} // {currentModeDef.title}</span>
             </div>
             <p>{activeVerdictText}</p>
+            {currentModeDef.key === 'personal' &&
+              Array.isArray(personalizedData?.criteria_cards) &&
+              personalizedData.criteria_cards.length > 0 && (
+                <div className="m5-hero-summary">
+                  <ul className="m5-hero-checks" aria-label="Kişisel kriter etkileri">
+                    {personalizedData.criteria_cards.slice(0, 5).map((card) => (
+                      <li key={card.id}>
+                        <span className={`m5-status-dot is-${card.status}`} aria-hidden="true" />
+                        <span className="m5-hero-check-name">{card.title}</span>
+                        <b
+                          className={
+                            card.point_impact > 0
+                              ? 'is-pos'
+                              : card.point_impact < 0
+                                ? 'is-neg'
+                                : ''
+                          }
+                        >
+                          {card.point_impact !== 0
+                            ? `${card.point_impact > 0 ? '+' : ''}${card.point_impact}`
+                            : '—'}
+                        </b>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    className="m5-hero-jump no-print"
+                    onClick={() => {
+                      document.getElementById('m5-personal-section')?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                      });
+                    }}
+                  >
+                    <span>Kriter dökümü ve yakın noktalar</span>
+                    <ArrowUpRight size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
           </div>
 
           <div className="te-actions no-print">
@@ -297,7 +373,7 @@ export default function NeighborhoodGuide({
             <div className="te-analyzer-brand">
               <span className="te-led-live" aria-hidden="true" />
               <b>FIELD ANALYZER</b>
-              <small>M-04</small>
+              <small>M-05</small>
             </div>
             <span className="te-analyzer-serial">
               {focusedDef
@@ -338,9 +414,13 @@ export default function NeighborhoodGuide({
                 <span>
                   {focusedDef
                     ? `${currentModeDef.label} profilinde ağırlık: %${currentWeights[focusedDef.weightKey]}`
-                    : `Yaşam %${currentWeights.social} · Kira %${currentWeights.rent} · Ulaşım %${currentWeights.transport}${
-                        activeAqImpact && activeAqImpact.pct !== 0 ? ` · Hava ${activeAqImpact.pctLabel}` : ''
-                      }`}
+                    : currentModeDef.key === 'personal' && personalizedData
+                      ? `Temel ${personalizedData.base_weighted_score ?? '—'} · Kriterler ${personalizedData.criteria_total_delta_label || '0 puan'}${
+                          activeAqImpact && activeAqImpact.pct !== 0 ? ` · Hava ${activeAqImpact.pctLabel}` : ''
+                        }`
+                      : `Yaşam %${currentWeights.social} · Kira %${currentWeights.rent} · Ulaşım %${currentWeights.transport}${
+                          activeAqImpact && activeAqImpact.pct !== 0 ? ` · Hava ${activeAqImpact.pctLabel}` : ''
+                        }`}
                 </span>
                 {focusedDef && (
                   <button
@@ -396,8 +476,8 @@ export default function NeighborhoodGuide({
             </div>
           </div>
 
-          {/* 4 Sculpted TE Mechanical Keyswitches — All 4 Profile Scores Visible Simultaneously */}
-          <div className="te-keybank" role="group" aria-label="Yaşam profili tuş takımı">
+          {/* 5 Sculpted TE Mechanical Keyswitches — M1..M4 + M5 Personal */}
+          <div className="te-keybank has-five" role="group" aria-label="Yaşam profili tuş takımı">
             {MODE_DEFS.map((m) => {
               const mScore = modeScores[m.key];
               const isActive = activeMode === m.key;
@@ -405,16 +485,21 @@ export default function NeighborhoodGuide({
                 <button
                   key={m.key}
                   type="button"
-                  className="te-keycap"
+                  className={`te-keycap ${m.isPlus ? 'is-plus' : ''}`}
                   aria-pressed={isActive}
+                  data-testid={`mode-key-${m.key}`}
                   onClick={() => {
                     setFocusedChannel(null);
-                    setActiveMode?.(m.key);
+                    if (m.key === 'personal' && onSelectPersonalMode) {
+                      onSelectPersonalMode();
+                    } else {
+                      setActiveMode?.(m.key);
+                    }
                   }}
                 >
                   <div className="te-keycap-top">
                     <span className="te-key-led" aria-hidden="true" />
-                    <span className="te-key-code">{m.code}</span>
+                    <span className="te-key-code">{m.isPlus ? 'M5+' : m.code}</span>
                   </div>
                   <strong className="te-key-score">{mScore ?? '—'}</strong>
                   <div className="te-keycap-foot">

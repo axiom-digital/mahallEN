@@ -1,8 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageCircle, Plus } from 'lucide-react';
 import { budgetScore, normalizeScoreValue } from '../scoring.mjs';
+import {
+  clearPersonalProfile,
+  loadSavedProfile,
+  profilePayloadForApi,
+  savePersonalProfile,
+} from '../personalProfile.mjs';
+import { fetchPersonalizedReport } from '../services/places';
 import ReportChat from './ReportChat';
+import PersonalSurveyModal from './PersonalSurveyModal';
 import NeighborhoodGuide from './report/NeighborhoodGuide';
+import PersonalizedPanel from './report/PersonalizedPanel';
 import ScoreOverview from './report/ScoreOverview';
 import ReportNarrative from './report/ReportNarrative';
 import AirQualityCard from './report/AirQualityCard';
@@ -20,13 +29,65 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   const [showAllFindings, setShowAllFindings] = useState(false);
   const initialMode = (() => {
     const fromSearch = window.history.state?.search?.profileFilter;
-    return ['general', 'student', 'family', 'professional'].includes(fromSearch) ? fromSearch : 'general';
+    return ['general', 'student', 'family', 'professional', 'personal'].includes(fromSearch) ? fromSearch : 'general';
   })();
   const [activeMode, setActiveMode] = useState(initialMode);
   const [copiedLink, setCopiedLink] = useState(false);
   const [chatTrigger, setChatTrigger] = useState(null);
   const [airDetailsOpen, setAirDetailsOpen] = useState(false);
+  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const [personalizedData, setPersonalizedData] = useState(null);
+  const [personalLoading, setPersonalLoading] = useState(false);
+  const [personalError, setPersonalError] = useState('');
+  const [surveyOpen, setSurveyOpen] = useState(false);
+  const [personalReloadNonce, setPersonalReloadNonce] = useState(0);
   const shortName = (report.name || 'Mahalle').replace(/\s+Mahallesi$/i, '').trim() || 'Mahalle';
+
+  useEffect(() => {
+    if (!personalProfile || !report.slug) {
+      setPersonalizedData(null);
+      setPersonalError('');
+      setPersonalLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const payload = profilePayloadForApi(personalProfile);
+    setPersonalLoading(true);
+    setPersonalError('');
+    fetchPersonalizedReport(report.slug, payload, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setPersonalizedData(res);
+          setPersonalLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setPersonalError(err?.message || 'Kişisel analiz şu anda alınamadı.');
+        setPersonalLoading(false);
+      });
+    return () => controller.abort();
+  }, [report.slug, personalProfile, personalReloadNonce]);
+
+  const handleSavePersonalProfile = useCallback((nextProfile) => {
+    const saved = savePersonalProfile(nextProfile);
+    if (saved) {
+      setPersonalProfile(saved);
+      setSurveyOpen(false);
+      setActiveMode('personal');
+    }
+  }, []);
+
+  const handleClearPersonalProfile = useCallback(() => {
+    clearPersonalProfile();
+    setPersonalProfile(null);
+    setPersonalizedData(null);
+    setPersonalError('');
+  }, []);
+
+  const handleSelectPersonalMode = useCallback(() => {
+    setActiveMode('personal');
+  }, []);
 
   function openAirDetails() {
     setAirDetailsOpen(true);
@@ -165,7 +226,24 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         onReloadReport={onReloadReport}
         refreshing={refreshing}
         onOpenAirQuality={openAirDetails}
+        personalProfile={personalProfile}
+        personalizedData={personalizedData}
+        onSelectPersonalMode={handleSelectPersonalMode}
       />
+
+      {activeMode === 'personal' && (
+        <PersonalizedPanel
+          placeName={shortName}
+          profile={personalProfile}
+          data={personalizedData}
+          loading={personalLoading}
+          error={personalError}
+          onOpenSurvey={() => setSurveyOpen(true)}
+          onSelectPreset={handleSavePersonalProfile}
+          onClearProfile={handleClearPersonalProfile}
+          onRetry={() => setPersonalReloadNonce((n) => n + 1)}
+        />
+      )}
 
       <ReportNarrative
         report={report}
@@ -178,6 +256,7 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
       <AirQualityCard
         airQuality={briefing.air_quality?.eaqi_avg != null ? briefing.air_quality : report.air_quality}
         impact={assessment.air_quality_impact || report.air_quality_impact}
+        personalImpact={personalizedData?.air_quality_impact || null}
         activeMode={activeMode}
         expanded={airDetailsOpen}
         onToggle={() => setAirDetailsOpen((prev) => !prev)}
@@ -299,6 +378,13 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         district={report.district}
         city={report.city}
         externalTrigger={chatTrigger}
+      />
+
+      <PersonalSurveyModal
+        open={surveyOpen}
+        initialProfile={personalProfile}
+        onClose={() => setSurveyOpen(false)}
+        onSave={handleSavePersonalProfile}
       />
 
       <CategoryEvidence

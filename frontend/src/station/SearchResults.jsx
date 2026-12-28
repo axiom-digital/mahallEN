@@ -7,17 +7,19 @@ const profileFields = {
   student: 'suitability_student',
   family: 'suitability_family',
   professional: 'suitability_professional',
+  personal: 'overall_score',
 };
 
 export default function SearchResults({ query, profile, search, onSelect, onRetry, onClear }) {
-  const score = (place) => normalizeScoreValue(place[profileFields[profile]]);
+  const score = (place) => normalizeScoreValue(place[profileFields[profile] || 'overall_score']);
+  const profileLabel = profile === 'personal' ? 'Sana Özel' : (profiles[profile]?.label || profiles.general.label);
   const results = [...search.places].sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1));
 
   return (
     <section id="mahalleler" className="manual directory search-results" aria-labelledby="places-title" aria-busy={search.loading}>
       <div className="section-header">
         <div>
-          <p className="eyebrow">Arama sonuçları · {profiles[profile].label}</p>
+          <p className="eyebrow">Arama sonuçları · {profileLabel}</p>
           <h2 id="places-title">“{query}” için eşleşen mahalleler</h2>
         </div>
         <button type="button" className="station-button" onClick={onClear}>Temizle</button>

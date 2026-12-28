@@ -26,7 +26,12 @@ export default function ComparePersonal({
   personal1,
   personal2,
   loading,
+  gateCode = null,
+  gateMessage = '',
   onOpenSurvey,
+  onOpenAuth,
+  onDemoSignIn,
+  onOpenUpgrade,
 }) {
   if (!personalProfile) {
     return (
@@ -66,7 +71,9 @@ export default function ComparePersonal({
 
   let verdictLine = 'Kişisel profilin iki mahalle için karşılaştırılıyor…';
   if (!loading) {
-    if (diff !== null) {
+    if (gateCode) {
+      verdictLine = '';
+    } else if (diff !== null) {
       if (diff > 0) {
         verdictLine = `Profiline göre ${name1} (${s1}), ${name2} mahallesinden (${s2}) +${diff} puan daha uyumlu.`;
       } else if (diff < 0) {
@@ -76,6 +83,8 @@ export default function ComparePersonal({
       }
     } else if (s1 !== null || s2 !== null) {
       verdictLine = 'Karşılaştırma için her iki mahallenin de raporu hazır olmalı.';
+    } else {
+      verdictLine = 'Kişisel karşılaştırmayı görmek için yukarıdaki konsoldan Sana Özel modunu seç.';
     }
   }
 
@@ -94,6 +103,37 @@ export default function ComparePersonal({
           <span>Profili düzenle</span>
         </button>
       </div>
+
+      {gateCode === 'auth_required' && (
+        <div className="m5-gate-box" style={{ margin: 0, border: 0, borderBottom: '1px solid #c6c7ba' }}>
+          <div className="m5-gate-copy">
+            <h3>Sana özel karşılaştırma için giriş yap.</h3>
+            <p>{gateMessage || 'İki mahalleyi kişisel profiline göre yan yana kıyaslamak için giriş yap veya Demo Plus ile aç.'}</p>
+          </div>
+          <div className="m5-gate-actions">
+            <button type="button" className="m5-btn is-primary" onClick={onOpenAuth}>
+              Giriş yap
+            </button>
+            <button type="button" className="m5-btn" onClick={() => onDemoSignIn?.('plus')}>
+              Demo Plus ile aç
+            </button>
+          </div>
+        </div>
+      )}
+
+      {gateCode === 'plus_required' && (
+        <div className="m5-gate-box" style={{ margin: 0, border: 0, borderBottom: '1px solid #c6c7ba' }}>
+          <div className="m5-gate-copy">
+            <h3>İki mahalleyi sınırsız kıyaslamak için MahallEN Plus gerekir.</h3>
+            <p>{gateMessage || 'Ücretsiz planda 1 mahalle deneme hakkı bulunur. Sınırsız karşılaştırma için Plus planına geç.'}</p>
+          </div>
+          <div className="m5-gate-actions">
+            <button type="button" className="m5-btn is-primary" onClick={onOpenUpgrade}>
+              MahallEN Plus'a geç (Demo)
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="cmp-m5-verdict">
         <p>{verdictLine}</p>

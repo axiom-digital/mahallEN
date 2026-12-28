@@ -215,13 +215,21 @@ def test_dealbreaker_warnings_trigger_accurately():
     assert quiet_card["status"] == "warning"
 
 
+def _plus_headers(client):
+    res = client.post("/api/v1/auth/demo", json={"tier": "plus"})
+    assert res.status_code == 200
+    return {"Authorization": f"Bearer {res.json()['token']}"}
+
+
 def test_personalized_api_endpoint_works_with_prewarmed_pilot_place(client):
+    headers = _plus_headers(client)
     search = client.get("/api/v1/places/search", params={"q": "Kötekli"})
     assert search.status_code == 200
     place_id = search.json()["results"][0]["id"]
 
     resp = client.post(
         f"/api/v1/places/{place_id}/personalized",
+        headers=headers,
         json={
             "label": "Köpekli Remote",
             "household": "couple",
@@ -246,6 +254,7 @@ def test_personalized_api_endpoint_works_with_prewarmed_pilot_place(client):
 
 
 def test_personalized_briefing_endpoint_caches_and_falls_back_to_rules(client):
+    headers = _plus_headers(client)
     search = client.get("/api/v1/places/search", params={"q": "Kötekli"})
     place_id = search.json()["results"][0]["id"]
     profile_payload = {
@@ -259,7 +268,7 @@ def test_personalized_briefing_endpoint_caches_and_falls_back_to_rules(client):
         "dealbreakers": ["nightlife_noise"],
     }
 
-    first = client.post(f"/api/v1/places/{place_id}/personalized/briefing", json=profile_payload)
+    first = client.post(f"/api/v1/places/{place_id}/personalized/briefing", headers=headers, json=profile_payload)
     assert first.status_code == 200
     body1 = first.json()
     assert body1["mode"] == "rules"
@@ -267,7 +276,7 @@ def test_personalized_briefing_endpoint_caches_and_falls_back_to_rules(client):
     assert 2 <= len(body1["before_moving_checklist"]) <= 4
     assert body1["cached"] is False
 
-    second = client.post(f"/api/v1/places/{place_id}/personalized/briefing", json=profile_payload)
+    second = client.post(f"/api/v1/places/{place_id}/personalized/briefing", headers=headers, json=profile_payload)
     assert second.status_code == 200
     assert second.json()["cached"] is True
 

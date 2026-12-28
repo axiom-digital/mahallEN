@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import AppShell from './components/AppShell';
 import PersonalSurveyModal from './components/PersonalSurveyModal';
+import { useAuth } from './AuthContext';
 import { openReportPage } from './navigation.mjs';
-import { loadSavedProfile, savePersonalProfile } from './personalProfile.mjs';
 import { searchPlaces, suggestPlaces } from './services/places';
 import PlaceSearch from './station/PlaceSearch';
 import ProfileModule from './station/ProfileModule';
@@ -17,12 +17,13 @@ export default function App() {
   const saved = window.history.state?.search;
   const [input, setInput] = useState(saved?.searchInput || '');
   const [query, setQuery] = useState(saved?.searchQuery || '');
+  const auth = useAuth();
   const [profile, setProfile] = useState(
     saved?.profileFilter === 'personal' || profiles[saved?.profileFilter]
       ? saved.profileFilter
       : 'general'
   );
-  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const personalProfile = auth?.personalProfile || null;
   const [surveyOpen, setSurveyOpen] = useState(false);
   const [search, setSearch] = useState(emptySearch);
   const [retry, setRetry] = useState(0);
@@ -129,10 +130,9 @@ export default function App() {
         open={surveyOpen}
         initialProfile={personalProfile}
         onClose={() => setSurveyOpen(false)}
-        onSave={(nextProfile) => {
-          const savedProfile = savePersonalProfile(nextProfile);
+        onSave={async (nextProfile) => {
+          const savedProfile = await auth?.saveProfile(nextProfile);
           if (savedProfile) {
-            setPersonalProfile(savedProfile);
             setProfile('personal');
             setSurveyOpen(false);
           }

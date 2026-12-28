@@ -34,10 +34,15 @@ export default function PersonalizedPanel({
   briefingLoading = false,
   loading,
   error,
+  gateCode = null,
+  user = null,
   onOpenSurvey,
   onSelectPreset,
   onClearProfile,
   onRetry,
+  onOpenAuth,
+  onDemoSignIn,
+  onOpenUpgrade,
 }) {
   if (!profile) {
     return (
@@ -141,7 +146,43 @@ export default function PersonalizedPanel({
         </div>
       )}
 
-      {!loading && error && (
+      {!loading && error && gateCode === 'auth_required' && (
+        <div className="m5-gate-box" data-testid="m5-auth-gate">
+          <div className="m5-gate-copy">
+            <h3>Sana özel değerlendirme için giriş yap.</h3>
+            <p>
+              Profilin hazır — hesabınla giriş yap veya sunum/test için tek tıkla Demo hesabıyla hemen dene.
+            </p>
+          </div>
+          <div className="m5-gate-actions">
+            <button type="button" className="m5-btn is-primary" onClick={onOpenAuth}>
+              Giriş yap / Kayıt ol
+            </button>
+            <button type="button" className="m5-btn" onClick={() => onDemoSignIn?.('free')}>
+              Demo Free (1 hak)
+            </button>
+            <button type="button" className="m5-btn" onClick={() => onDemoSignIn?.('plus')}>
+              Demo Plus
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!loading && error && gateCode === 'plus_required' && (
+        <div className="m5-gate-box" data-testid="m5-plus-gate">
+          <div className="m5-gate-copy">
+            <h3>Ücretsiz 1 mahalle deneme hakkın doldu.</h3>
+            <p>{error}</p>
+          </div>
+          <div className="m5-gate-actions">
+            <button type="button" className="m5-btn is-primary" onClick={onOpenUpgrade}>
+              MahallEN Plus'a geç (Demo)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!loading && error && !gateCode && (
         <div className="m5-warnings">
           <div className="m5-warning-row">
             <div>
@@ -323,7 +364,13 @@ export default function PersonalizedPanel({
                 : ''}
               .
             </span>
-            <span>Haritada hiç kaydı olmayan başlık 0 puanla cezalandırılmaz</span>
+            <span>
+              {data.access?.mode === 'trial'
+                ? 'Free plan · 1 mahalle deneme hakkı kullanıldı'
+                : user?.plan === 'plus'
+                  ? 'MahallEN Plus · Sınırsız erişim'
+                  : 'Haritada hiç kaydı olmayan başlık 0 puanla cezalandırılmaz'}
+            </span>
           </div>
         </>
       )}

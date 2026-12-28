@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageCircle, Plus } from 'lucide-react';
+import { useAuth } from '../AuthContext';
 import { budgetScore, normalizeScoreValue } from '../scoring.mjs';
-import {
-  clearPersonalProfile,
-  loadSavedProfile,
-  profilePayloadForApi,
-  savePersonalProfile,
-} from '../personalProfile.mjs';
+import { profilePayloadForApi } from '../personalProfile.mjs';
 import { fetchPersonalizedBriefing, fetchPersonalizedReport } from '../services/places';
 import ReportChat from './ReportChat';
 import PersonalSurveyModal from './PersonalSurveyModal';
@@ -33,24 +29,47 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
   })();
   const [activeMode, setActiveMode] = useState(initialMode);
   const [copiedLink, setCopiedLink] = useState(false);
+  const auth = useAuth();
   const [chatTrigger, setChatTrigger] = useState(null);
   const [airDetailsOpen, setAirDetailsOpen] = useState(false);
-  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const personalProfile = auth?.personalProfile || null;
+  const userPlan = auth?.user?.plan || null;
+  const userId = auth?.user?.id || null;
+  const alreadyTrialedHere = Boolean(auth?.user?.trial_place_ids?.includes(report.slug));
   const [personalizedData, setPersonalizedData] = useState(null);
   const [personalBriefing, setPersonalBriefing] = useState(null);
   const [personalBriefingLoading, setPersonalBriefingLoading] = useState(false);
   const [personalLoading, setPersonalLoading] = useState(false);
   const [personalError, setPersonalError] = useState('');
+  const [personalGateCode, setPersonalGateCode] = useState(null);
   const [surveyOpen, setSurveyOpen] = useState(false);
   const [personalReloadNonce, setPersonalReloadNonce] = useState(0);
   const shortName = (report.name || 'Mahalle').replace(/\s+Mahallesi$/i, '').trim() || 'Mahalle';
 
+  // Plus users prefetch M5 immediately; Free users only spend their 1 trial when opening M5
+  const shouldFetchPersonalized = Boolean(
+    personalProfile &&
+      report.slug &&
+      (activeMode === 'personal' || userPlan === 'plus' || alreadyTrialedHere)
+  );
+
   useEffect(() => {
-    if (!personalProfile || !report.slug) {
+    if (!shouldFetchPersonalized) {
+      if (!personalProfile) {
+        setPersonalizedData(null);
+        setPersonalBriefing(null);
+      }
+      setPersonalError('');
+      setPersonalGateCode(null);
+      setPersonalLoading(false);
+      return undefined;
+    }
+    if (!userId) {
       setPersonalizedData(null);
       setPersonalBriefing(null);
-      setPersonalError('');
       setPersonalLoading(false);
+      setPersonalGateCode('auth_required');
+      setPersonalError('Sana özel raporu açmak için giriş yap veya tek tıkla Demo hesabıyla dene.');
       return undefined;
     }
     const controller = new AbortController();
@@ -58,24 +77,30 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
     setPersonalLoading(true);
     setPersonalBriefing(null);
     setPersonalError('');
+    setPersonalGateCode(null);
     fetchPersonalizedReport(report.slug, payload, { signal: controller.signal })
       .then((res) => {
         if (!controller.signal.aborted) {
           setPersonalizedData(res);
           setPersonalBriefing(res?.briefing || null);
           setPersonalLoading(false);
+          if (res?.access?.mode === 'trial') {
+            auth?.refreshMe?.();
+          }
         }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
+        setPersonalizedData(null);
+        setPersonalGateCode(err?.code || null);
         setPersonalError(err?.message || 'Kişisel analiz şu anda alınamadı.');
         setPersonalLoading(false);
       });
     return () => controller.abort();
-  }, [report.slug, personalProfile, personalReloadNonce]);
+  }, [shouldFetchPersonalized, report.slug, personalProfile, userId, userPlan, personalReloadNonce]);
 
   useEffect(() => {
-    if (activeMode !== 'personal' || !personalProfile || !report.slug || !personalizedData) {
+    if (activeMode !== 'personal' || !personalProfile || !report.slug || !personalizedData || !userId) {
       setPersonalBriefingLoading(false);
       return undefined;
     }
@@ -95,23 +120,23 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
         }
       });
     return () => controller.abort();
-  }, [activeMode, report.slug, personalProfile, personalizedData]);
+  }, [activeMode, report.slug, personalProfile, personalizedData, userId]);
 
-  const handleSavePersonalProfile = useCallback((nextProfile) => {
-    const saved = savePersonalProfile(nextProfile);
+  const handleSavePersonalProfile = useCallback(async (nextProfile) => {
+    const saved = await auth?.saveProfile(nextProfile);
     if (saved) {
-      setPersonalProfile(saved);
       setSurveyOpen(false);
       setActiveMode('personal');
     }
-  }, []);
+  }, [auth]);
 
-  const handleClearPersonalProfile = useCallback(() => {
-    clearPersonalProfile();
-    setPersonalProfile(null);
+  const handleClearPersonalProfile = useCallback(async () => {
+    await auth?.clearProfile();
     setPersonalizedData(null);
+    setPersonalBriefing(null);
     setPersonalError('');
-  }, []);
+    setPersonalGateCode(null);
+  }, [auth]);
 
   const handleSelectPersonalMode = useCallback(() => {
     setActiveMode('personal');
@@ -268,10 +293,15 @@ export default function AssessedReport({ report, onBack, onReloadReport, refresh
           briefingLoading={personalBriefingLoading}
           loading={personalLoading}
           error={personalError}
+          gateCode={personalGateCode}
+          user={auth?.user || null}
           onOpenSurvey={() => setSurveyOpen(true)}
           onSelectPreset={handleSavePersonalProfile}
           onClearProfile={handleClearPersonalProfile}
           onRetry={() => setPersonalReloadNonce((n) => n + 1)}
+          onOpenAuth={() => auth?.openAuthModal('login')}
+          onDemoSignIn={(tier) => auth?.demoSignIn(tier, { resetTrial: tier === 'free' })}
+          onOpenUpgrade={() => auth?.openUpgradeModal()}
         />
       )}
 

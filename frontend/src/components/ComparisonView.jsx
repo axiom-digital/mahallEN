@@ -10,8 +10,9 @@ import CategoryComparison from './comparison/CategoryComparison';
 import CompareMeasurements from './comparison/CompareMeasurements';
 import PlaceCombobox from './comparison/PlaceCombobox';
 import PersonalSurveyModal from './PersonalSurveyModal';
+import { useAuth } from '../AuthContext';
 import { PHASE_LABELS, selectionFromParam, useComparisonSlot } from './comparison/comparisonData';
-import { loadSavedProfile, profilePayloadForApi, savePersonalProfile } from '../personalProfile.mjs';
+import { profilePayloadForApi } from '../personalProfile.mjs';
 import { fetchPersonalizedReport } from '../services/places';
 
 export default function ComparisonView({
@@ -44,11 +45,16 @@ export default function ComparisonView({
   const data1 = slot1.data;
   const data2 = slot2.data;
 
-  const [personalProfile, setPersonalProfile] = useState(() => loadSavedProfile());
+  const auth = useAuth();
+  const personalProfile = auth?.personalProfile || null;
+  const userId = auth?.user?.id || null;
+  const userPlan = auth?.user?.plan || null;
   const [compareMode, setCompareMode] = useState('general');
   const [personal1, setPersonal1] = useState(null);
   const [personal2, setPersonal2] = useState(null);
   const [personalLoading, setPersonalLoading] = useState(false);
+  const [personalGateCode, setPersonalGateCode] = useState(null);
+  const [personalGateMessage, setPersonalGateMessage] = useState('');
   const [surveyOpen, setSurveyOpen] = useState(false);
 
   const COMPARE_MODES = [
@@ -62,28 +68,58 @@ export default function ComparisonView({
   const id1 = data1?.placeId || (sel1.kind === 'place' ? sel1.id : null);
   const id2 = data2?.placeId || (sel2.kind === 'place' ? sel2.id : null);
 
+  const shouldFetchComparePersonal = Boolean(
+    personalProfile && (id1 || id2) && (compareMode === 'personal' || userPlan === 'plus')
+  );
+
   useEffect(() => {
-    if (!personalProfile || (!id1 && !id2)) {
+    if (!shouldFetchComparePersonal) {
+      if (!personalProfile) {
+        setPersonal1(null);
+        setPersonal2(null);
+      }
+      setPersonalGateCode(null);
+      setPersonalGateMessage('');
+      setPersonalLoading(false);
+      return undefined;
+    }
+    if (!userId) {
       setPersonal1(null);
       setPersonal2(null);
       setPersonalLoading(false);
+      setPersonalGateCode('auth_required');
+      setPersonalGateMessage('İki mahalleyi kişisel profiline göre kıyaslamak için giriş yap veya Demo Plus ile aç.');
       return undefined;
     }
     const controller = new AbortController();
     const payload = profilePayloadForApi(personalProfile);
     setPersonalLoading(true);
-    Promise.all([
-      id1 && data1 ? fetchPersonalizedReport(id1, payload, { signal: controller.signal }).catch(() => null) : Promise.resolve(null),
-      id2 && data2 ? fetchPersonalizedReport(id2, payload, { signal: controller.signal }).catch(() => null) : Promise.resolve(null),
-    ]).then(([r1, r2]) => {
-      if (!controller.signal.aborted) {
-        setPersonal1(r1);
-        setPersonal2(r2);
-        setPersonalLoading(false);
+    setPersonalGateCode(null);
+    setPersonalGateMessage('');
+
+    const runOne = (placeId, readyData) => {
+      if (!placeId || !readyData) return Promise.resolve({ ok: true, data: null });
+      return fetchPersonalizedReport(placeId, payload, { signal: controller.signal })
+        .then((res) => ({ ok: true, data: res }))
+        .catch((err) => ({ ok: false, error: err }));
+    };
+
+    Promise.all([runOne(id1, data1), runOne(id2, data2)]).then(([r1, r2]) => {
+      if (controller.signal.aborted) return;
+      setPersonal1(r1.ok ? r1.data : null);
+      setPersonal2(r2.ok ? r2.data : null);
+      const blocked = [r1, r2].find((r) => !r.ok && (r.error?.code === 'plus_required' || r.error?.code === 'auth_required'));
+      if (blocked) {
+        setPersonalGateCode(blocked.error.code);
+        setPersonalGateMessage(blocked.error.message || '');
       }
+      if ((r1.ok && r1.data?.access?.mode === 'trial') || (r2.ok && r2.data?.access?.mode === 'trial')) {
+        auth?.refreshMe?.();
+      }
+      setPersonalLoading(false);
     });
     return () => controller.abort();
-  }, [personalProfile, id1, id2, data1, data2]);
+  }, [shouldFetchComparePersonal, personalProfile, id1, id2, data1, data2, userId, userPlan]);
 
   const swapNeighborhoods = () => {
     setSel1(sel2);
@@ -281,7 +317,12 @@ export default function ComparisonView({
               personal1={personal1}
               personal2={personal2}
               loading={personalLoading}
+              gateCode={personalGateCode}
+              gateMessage={personalGateMessage}
               onOpenSurvey={() => setSurveyOpen(true)}
+              onOpenAuth={() => auth?.openAuthModal('login')}
+              onDemoSignIn={(tier) => auth?.demoSignIn(tier, { resetTrial: tier === 'free' })}
+              onOpenUpgrade={() => auth?.openUpgradeModal()}
             />
             <CategoryComparison data1={data1} data2={data2} />
             <CompareOverview data1={data1} data2={data2} personal1={personal1} personal2={personal2} />
@@ -322,10 +363,9 @@ export default function ComparisonView({
         open={surveyOpen}
         initialProfile={personalProfile}
         onClose={() => setSurveyOpen(false)}
-        onSave={(nextProfile) => {
-          const saved = savePersonalProfile(nextProfile);
+        onSave={async (nextProfile) => {
+          const saved = await auth?.saveProfile(nextProfile);
           if (saved) {
-            setPersonalProfile(saved);
             setCompareMode('personal');
             setSurveyOpen(false);
           }

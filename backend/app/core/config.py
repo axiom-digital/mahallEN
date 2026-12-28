@@ -75,6 +75,16 @@ class Settings:
         "1",
         "yes",
     )
+    DEMO_AUTH_ENABLED: bool = os.getenv("DEMO_AUTH_ENABLED", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    PLUS_AUTH_ENFORCED: bool = os.getenv("PLUS_AUTH_ENFORCED", "True").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
 
     @property
     def cors_origins(self) -> List[str]:
